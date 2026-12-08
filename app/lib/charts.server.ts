@@ -1,0 +1,163 @@
+import type { AdminApiContext } from "@shopify/shopify-app-react-router/server";
+import {
+  CHART_KEY,
+  CHART_NAMESPACE,
+  parseStore,
+  type ChartStore,
+} from "./charts";
+
+/**
+ * Chart definitions live in a JSON metafield on the app installation
+ * (namespace "chart_manager", key "charts"). The theme app extension reads the
+ * same metafield through `app.metafields.chart_manager.charts`, so the
+ * storefront never has to call the app server.
+ */
+
+type Admin = AdminApiContext;
+
+async function gql<T>(
+  admin: Admin,
+  query: string,
+  variables?: Record<string, unknown>,
+): Promise<T> {
+  const res = await admin.graphql(query, variables ? { variables } : undefined);
+  const json = (await res.json()) as { data?: T; errors?: unknown };
+  if (!json.data) {
+    throw new Error(`Shopify GraphQL error: ${JSON.stringify(json.errors)}`);
+  }
+  return json.data;
+}
+
+export async function loadStore(
+  admin: Admin,
+): Promise<{ store: ChartStore; installationId: string }> {
+  const data = await gql<{
+    currentAppInstallation: {
+      id: string;
+      metafield: { value: string } | null;
+    };
+  }>(
+    admin,
+    `#graphql
+    query ChartStore($namespace: String!, $key: String!) {
+      currentAppInstallation {
+        id
+        metafield(namespace: $namespace, key: $key) { value }
+      }
+    }`,
+    { namespace: CHART_NAMESPACE, key: CHART_KEY },
+  );
+  return {
+    store: parseStore(data.currentAppInstallation.metafield?.value),
+    installationId: data.currentAppInstallation.id,
+  };
+}
+
+export async function saveStore(
+  admin: Admin,
+  installationId: string,
+  store: ChartStore,
+): Promise<void> {
+  const data = await gql<{
+    metafieldsSet: { userErrors: { field: string[]; message: string }[] };
+  }>(
+    admin,
+    `#graphql
+    mutation SaveChartStore($metafields: [MetafieldsSetInput!]!) {
+      metafieldsSet(metafields: $metafields) {
+        userErrors { field message }
+      }
+    }`,
+    {
+      metafields: [
+        {
+          ownerId: installationId,
+          namespace: CHART_NAMESPACE,
+          key: CHART_KEY,
+          type: "json",
+          value: JSON.stringify(store),
+        },
+      ],
+    },
+  );
+  const errs = data.metafieldsSet.userErrors;
+  if (errs.length) {
+    throw new Error(errs.map((e) => e.message).join("; "));
+  }
+}
+
+export interface ProductMetafieldDefinition {
+  name: string;
+  namespace: string;
+  key: string;
+  type: string;
+}
+
+/** Product metafield definitions that can hold chart data. */
+export async function loadProductMetafieldDefinitions(
+  admin: Admin,
+): Promise<ProductMetafieldDefinition[]> {
+  const data = await gql<{
+    metafieldDefinitions: {
+      nodes: { name: string; namespace: string; key: string; type: { name: string } }[];
+    };
+  }>(
+    admin,
+    `#graphql
+    query ProductMetafieldDefinitions {
+      metafieldDefinitions(first: 250, ownerType: PRODUCT) {
+        nodes { name namespace key type { name } }
+      }
+    }`,
+  );
+  const usable = new Set([
+    "list.single_line_text_field",
+    "multi_line_text_field",
+    "single_line_text_field",
+  ]);
+  return data.metafieldDefinitions.nodes
+    .filter((d) => usable.has(d.type.name))
+    .map((d) => ({
+      name: d.name,
+      namespace: d.namespace,
+      key: d.key,
+      type: d.type.name,
+    }))
+    .sort((a, b) =>
+      // list types first: that's the expected storage format
+      a.type === b.type
+        ? a.name.localeCompare(b.name)
+        : a.type.startsWith("list.")
+          ? -1
+          : 1,
+    );
+}
+
+export interface PreviewProduct {
+  id: string;
+  title: string;
+  tags: string[];
+  metafield: { type: string; value: string } | null;
+}
+
+export async function loadPreviewProduct(
+  admin: Admin,
+  id: string,
+  namespace: string,
+  key: string,
+): Promise<PreviewProduct | null> {
+  const data = await gql<{ product: PreviewProduct | null }>(
+    admin,
+    `#graphql
+    query ChartPreviewProduct($id: ID!, $namespace: String!, $key: String!) {
+      product(id: $id) {
+        id
+        title
+        tags
+        metafield(namespace: $namespace, key: $key) { type value }
+      }
+    }`,
+    { id, namespace, key },
+  );
+  return data.product;
+}

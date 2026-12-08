@@ -1,0 +1,108 @@
+{%- comment -%}
+  Renders one chart.
+  Params: chart (config object), entries (array of "HEADER<delim>VALUE" strings),
+          settings (block settings), index (1-based, for unique ids)
+
+  Each entry is split on the FIRST occurrence of chart.delimiter:
+  text before it = header, text after it = value.
+{%- endcomment -%}
+
+{%- liquid
+  assign delim = chart.delimiter | default: ': '
+  assign heading_tag = settings.heading_tag | default: 'h3'
+  assign suffix = chart.value_suffix | escape
+  assign header_class = 'pdc__header'
+  if chart.header_case == 'title'
+    assign header_class = 'pdc__header pdc__header--title'
+  endif
+
+  assign header_cells = ''
+  assign value_cells = ''
+  assign stacked_rows = ''
+
+  for entry in entries
+    assign e = entry | strip
+    if e == blank
+      continue
+    endif
+
+    if e contains delim
+      assign raw_header = e | split: delim | first
+      assign value_start = raw_header.size | plus: delim.size
+      assign raw_value = e | slice: value_start, e.size
+    else
+      assign raw_header = e
+      assign raw_value = ''
+    endif
+
+    assign header = raw_header | strip
+    case chart.header_case
+      when 'upper'
+        assign header = header | upcase
+      when 'title'
+        assign header = header | downcase
+    endcase
+    assign header = header | escape
+
+    assign value = raw_value | strip | escape
+    if value == blank
+      assign value = '&mdash;'
+    else
+      assign value = value | append: suffix
+    endif
+
+    capture header_cells
+      echo header_cells
+      echo '<th scope="col" class="' | append: header_class | append: '">' | append: header | append: '</th>'
+    endcapture
+    capture value_cells
+      echo value_cells
+      echo '<td class="pdc__value">' | append: value | append: '</td>'
+    endcapture
+    capture stacked_rows
+      echo stacked_rows
+      echo '<tr><th scope="row" class="' | append: header_class | append: '">' | append: header | append: '</th><td class="pdc__value">' | append: value | append: '</td></tr>'
+    endcapture
+  endfor
+-%}
+
+{%- if header_cells != blank -%}
+  <div class="pdc__chart pdc__chart--{{ chart.layout | default: 'horizontal' }}" data-chart="{{ chart.handle | escape }}">
+    {%- if settings.show_heading and chart.title != blank -%}
+      <{{ heading_tag }} class="pdc__title">{{ chart.title | escape }}</{{ heading_tag }}>
+    {%- endif -%}
+
+    {%- if chart.layout == 'vertical' -%}
+      <div class="pdc__scroll">
+        <table class="pdc__table pdc__table--vertical">
+          {%- if chart.label_heading != blank or chart.value_heading != blank -%}
+            <thead>
+              <tr>
+                <th scope="col" class="pdc__header">{{ chart.label_heading | escape }}</th>
+                <th scope="col" class="pdc__header">{{ chart.value_heading | escape }}</th>
+              </tr>
+            </thead>
+          {%- endif -%}
+          <tbody>{{ stacked_rows }}</tbody>
+        </table>
+      </div>
+    {%- else -%}
+      <div class="pdc__scroll pdc__desktop">
+        <table class="pdc__table pdc__table--horizontal">
+          <thead><tr>{{ header_cells }}</tr></thead>
+          <tbody><tr>{{ value_cells }}</tr></tbody>
+        </table>
+      </div>
+      {%- comment -%} Stacked copy for small screens (shown only with "Stack" mobile layout). {%- endcomment -%}
+      <div class="pdc__scroll pdc__mobile">
+        <table class="pdc__table pdc__table--vertical">
+          <tbody>{{ stacked_rows }}</tbody>
+        </table>
+      </div>
+    {%- endif -%}
+
+    {%- if chart.footnote != blank -%}
+      <p class="pdc__footnote">{{ chart.footnote | escape | newline_to_br }}</p>
+    {%- endif -%}
+  </div>
+{%- endif -%}

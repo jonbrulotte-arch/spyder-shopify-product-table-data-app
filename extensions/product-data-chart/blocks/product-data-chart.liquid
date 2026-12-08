@@ -1,0 +1,236 @@
+{%- comment -%}
+  Product Data Chart — app block.
+
+  Chart definitions come from the app installation metafield
+  `chart_manager.charts` (JSON), written by the admin app.
+
+  A chart renders only if ALL of these are true:
+    1. chart.enabled is not false
+    2. the block's "Chart handle" is blank OR equals chart.handle
+    3. a product tag matches the chart's tag rule (case-insensitive;
+       "contains" or "equals"). An empty rule matches every product.
+    4. the product metafield chart.namespace.chart.key has data
+
+  Keep this logic in step with app/lib/charts.ts (used for the admin preview).
+{%- endcomment -%}
+
+{%- liquid
+  assign store = app.metafields.chart_manager.charts.value
+  assign wanted = block.settings.chart_handle | strip | downcase
+  assign rendered = 0
+  assign chart_count = store.charts.size | default: 0
+-%}
+
+{%- capture charts_html -%}
+  {%- for chart in store.charts -%}
+    {%- liquid
+      if chart.enabled == false
+        continue
+      endif
+      if wanted != blank and chart.handle != wanted
+        continue
+      endif
+
+      # ---- tag rule ----
+      assign tag_ok = false
+      if chart.tags.size == 0
+        assign tag_ok = true
+      else
+        for rule in chart.tags
+          assign needle = rule | strip | downcase
+          if needle == blank
+            continue
+          endif
+          for product_tag in product.tags
+            assign hay = product_tag | strip | downcase
+            if chart.tag_match == 'equals'
+              if hay == needle
+                assign tag_ok = true
+                break
+              endif
+            elsif hay contains needle
+              assign tag_ok = true
+              break
+            endif
+          endfor
+          if tag_ok
+            break
+          endif
+        endfor
+      endif
+      unless tag_ok
+        continue
+      endunless
+
+      # ---- metafield data ----
+      assign mf = product.metafields[chart.namespace][chart.key]
+      if mf == blank or mf.value == blank
+        continue
+      endif
+      if mf.type contains 'list.'
+        assign entries = mf.value
+      else
+        assign entries = mf.value | newline_to_br | split: '<br />'
+      endif
+      if entries.size == 0
+        continue
+      endif
+
+      assign rendered = rendered | plus: 1
+    -%}
+    {%- render 'pdc-chart', chart: chart, entries: entries, settings: block.settings, index: rendered -%}
+  {%- endfor -%}
+{%- endcapture -%}
+
+{%- comment -%} Render nothing at all (no wrapper, no spacing) when there is no chart. {%- endcomment -%}
+{%- if rendered > 0 or request.design_mode -%}
+<div
+  class="pdc pdc--align-{{ block.settings.text_align }} pdc--mobile-{{ block.settings.mobile_layout }}"
+  style="
+    --pdc-header-bg: {{ block.settings.header_bg }};
+    --pdc-header-text: {{ block.settings.header_text }};
+    --pdc-cell-bg: {{ block.settings.cell_bg }};
+    --pdc-cell-text: {{ block.settings.cell_text }};
+    --pdc-border: {{ block.settings.border_color }};
+    --pdc-font-size: {{ block.settings.font_size }}px;
+    --pdc-margin-top: {{ block.settings.margin_top }}px;
+    --pdc-margin-bottom: {{ block.settings.margin_bottom }}px;
+  "
+  {{ block.shopify_attributes }}
+>
+  {{ charts_html }}
+  {%- if rendered == 0 and request.design_mode -%}
+    <p class="pdc__editor-hint">
+      {%- if chart_count == 0 -%}
+        {{ 'product_data_chart.editor_hint_no_charts' | t }}
+      {%- else -%}
+        {{ 'product_data_chart.editor_hint_no_match' | t }}
+      {%- endif -%}
+    </p>
+  {%- endif -%}
+</div>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "Product Data Chart",
+  "target": "section",
+  "stylesheet": "product-data-chart.css",
+  "enabled_on": {
+    "templates": ["product"]
+  },
+  "settings": [
+    {
+      "type": "text",
+      "id": "chart_handle",
+      "label": "Chart handle",
+      "info": "Leave blank to show every chart whose tag rule matches this product. Find handles in the Product Data Charts app."
+    },
+    {
+      "type": "checkbox",
+      "id": "show_heading",
+      "label": "Show chart heading",
+      "default": true
+    },
+    {
+      "type": "select",
+      "id": "heading_tag",
+      "label": "Heading size",
+      "options": [
+        { "value": "h2", "label": "Large" },
+        { "value": "h3", "label": "Medium" },
+        { "value": "h4", "label": "Small" }
+      ],
+      "default": "h3"
+    },
+    {
+      "type": "select",
+      "id": "text_align",
+      "label": "Cell alignment",
+      "options": [
+        { "value": "center", "label": "Center" },
+        { "value": "left", "label": "Left" }
+      ],
+      "default": "center"
+    },
+    {
+      "type": "select",
+      "id": "mobile_layout",
+      "label": "Horizontal charts on mobile",
+      "options": [
+        { "value": "stack", "label": "Stack into two columns" },
+        { "value": "scroll", "label": "Scroll sideways" }
+      ],
+      "default": "stack"
+    },
+    {
+      "type": "range",
+      "id": "font_size",
+      "label": "Font size",
+      "min": 11,
+      "max": 20,
+      "step": 1,
+      "unit": "px",
+      "default": 14
+    },
+    {
+      "type": "header",
+      "content": "Colors"
+    },
+    {
+      "type": "color",
+      "id": "header_bg",
+      "label": "Header background",
+      "default": "#1f1f1f"
+    },
+    {
+      "type": "color",
+      "id": "header_text",
+      "label": "Header text",
+      "default": "#ffffff"
+    },
+    {
+      "type": "color",
+      "id": "cell_bg",
+      "label": "Value background",
+      "default": "#ffffff"
+    },
+    {
+      "type": "color",
+      "id": "cell_text",
+      "label": "Value text",
+      "default": "#1f1f1f"
+    },
+    {
+      "type": "color",
+      "id": "border_color",
+      "label": "Borders",
+      "default": "#d4d4d4"
+    },
+    {
+      "type": "header",
+      "content": "Spacing"
+    },
+    {
+      "type": "range",
+      "id": "margin_top",
+      "label": "Top margin",
+      "min": 0,
+      "max": 80,
+      "step": 4,
+      "unit": "px",
+      "default": 16
+    },
+    {
+      "type": "range",
+      "id": "margin_bottom",
+      "label": "Bottom margin",
+      "min": 0,
+      "max": 80,
+      "step": 4,
+      "unit": "px",
+      "default": 16
+    }
+  ]
+}
+{% endschema %}

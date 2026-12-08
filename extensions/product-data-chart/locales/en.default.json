@@ -1,0 +1,6 @@
+{
+  "product_data_chart": {
+    "editor_hint_no_charts": "Product Data Chart: no charts exist yet. Create one in the Product Data Charts app.",
+    "editor_hint_no_match": "Product Data Chart: nothing to show for this product. A chart appears only when it is enabled, a product tag matches its tag rule, and its metafield has data."
+  }
+}

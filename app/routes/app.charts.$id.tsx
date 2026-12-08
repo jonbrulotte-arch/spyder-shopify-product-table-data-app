@@ -1,0 +1,564 @@
+import { useEffect, useMemo, useState } from "react";
+import type {
+  ActionFunctionArgs,
+  HeadersFunction,
+  LoaderFunctionArgs,
+} from "react-router";
+import {
+  data,
+  redirect,
+  useFetcher,
+  useLoaderData,
+  useNavigate,
+} from "react-router";
+import { useAppBridge } from "@shopify/app-bridge-react";
+import { boundary } from "@shopify/shopify-app-react-router/server";
+import { authenticate } from "../shopify.server";
+import {
+  loadProductMetafieldDefinitions,
+  loadStore,
+  saveStore,
+} from "../lib/charts.server";
+import {
+  formatHeader,
+  matchesTags,
+  metafieldEntries,
+  newChart,
+  normalizeChart,
+  parseEntries,
+  parseTagList,
+  slugify,
+  validateChart,
+  type ChartConfig,
+  type ValidationErrors,
+} from "../lib/charts";
+import type { loader as previewLoader } from "./app.preview";
+
+const SAMPLE_ENTRIES = [
+  "CERAMIC TILE: 175",
+  "TERRACOTTA / CLAY TILE: 100",
+  "QUARTZ / ENGR STONE: 100",
+  "PORCELAIN TILE: 100",
+  "MARBLE / GRANITE: 80",
+  "GLASS (NON-TEMPERED): 80",
+  "CONCRETE (W/O REBAR): 80",
+];
+
+export const loader = async ({ request, params }: LoaderFunctionArgs) => {
+  const { admin } = await authenticate.admin(request);
+  const [{ store }, definitions] = await Promise.all([
+    loadStore(admin),
+    loadProductMetafieldDefinitions(admin),
+  ]);
+
+  let chart: ChartConfig;
+  if (params.id === "new") {
+    chart = newChart();
+  } else {
+    const found = store.charts.find((c) => c.id === params.id);
+    if (!found) throw new Response("Chart not found", { status: 404 });
+    chart = found;
+  }
+  return { chart, definitions };
+};
+
+type ActionResult = { ok: true } | { ok: false; errors: ValidationErrors; message?: string };
+
+export const action = async ({ request, params }: ActionFunctionArgs) => {
+  const { admin } = await authenticate.admin(request);
+  const { store, installationId } = await loadStore(admin);
+  const body = (await request.json()) as {
+    intent: "save" | "delete";
+    chart?: Partial<ChartConfig>;
+  };
+
+  if (body.intent === "delete") {
+    store.charts = store.charts.filter((c) => c.id !== params.id);
+    await saveStore(admin, installationId, store);
+    return redirect("/app");
+  }
+
+  const isNew = params.id === "new";
+  const chart = normalizeChart({
+    ...body.chart,
+    id: isNew ? crypto.randomUUID() : params.id,
+    handle: body.chart?.handle || body.chart?.name || "",
+    updated_at: new Date().toISOString(),
+  });
+
+  const errors = validateChart(chart, store.charts);
+  if (Object.keys(errors).length) {
+    return data<ActionResult>({ ok: false, errors }, { status: 422 });
+  }
+
+  if (isNew) {
+    store.charts.push(chart);
+  } else {
+    const idx = store.charts.findIndex((c) => c.id === chart.id);
+    if (idx === -1) throw new Response("Chart not found", { status: 404 });
+    store.charts[idx] = chart;
+  }
+
+  try {
+    await saveStore(admin, installationId, store);
+  } catch (err) {
+    return data<ActionResult>(
+      { ok: false, errors: {}, message: (err as Error).message },
+      { status: 500 },
+    );
+  }
+
+  if (isNew) return redirect(`/app/charts/${chart.id}?created=1`);
+  return data<ActionResult>({ ok: true });
+};
+
+/* ------------------------------------------------------------------ */
+
+type InputEvent = { currentTarget: unknown };
+const val = (e: InputEvent) => (e.currentTarget as HTMLInputElement).value;
+
+export default function ChartEditorRoute() {
+  const loaderData = useLoaderData<typeof loader>();
+  // Re-mount (fresh form state) when switching between charts.
+  const { chart } = loaderData;
+  return <ChartEditor key={chart.id || "new"} {...loaderData} />;
+}
+
+function ChartEditor({
+  chart: initial,
+  definitions,
+}: ReturnType<typeof useLoaderData<typeof loader>>) {
+  const isNew = !initial.id;
+  const shopify = useAppBridge();
+  const navigate = useNavigate();
+  const saver = useFetcher<ActionResult>();
+  const preview = useFetcher<typeof previewLoader>();
+
+  const [chart, setChart] = useState<ChartConfig>(initial);
+  const [tagText, setTagText] = useState(initial.tags.join(", "));
+  const [handleTouched, setHandleTouched] = useState(!isNew);
+  const [sampleProductId, setSampleProductId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("created")) {
+      shopify.toast.show("Chart created");
+    }
+  }, [shopify]);
+
+  useEffect(() => {
+    if (saver.state === "idle" && saver.data) {
+      if (saver.data.ok) shopify.toast.show("Chart saved");
+      else shopify.toast.show(saver.data.message || "Fix the errors and try again", { isError: true });
+    }
+  }, [saver.state, saver.data, shopify]);
+
+  // Re-fetch the sample product when the chosen metafield changes.
+  useEffect(() => {
+    if (!sampleProductId || !chart.namespace || !chart.key) return;
+    const qs = new URLSearchParams({
+      id: sampleProductId,
+      namespace: chart.namespace,
+      key: chart.key,
+    });
+    preview.load(`/app/preview?${qs}`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sampleProductId, chart.namespace, chart.key]);
+
+  const set = <K extends keyof ChartConfig>(key: K, value: ChartConfig[K]) =>
+    setChart((c) => ({ ...c, [key]: value }));
+
+  const errors: ValidationErrors =
+    saver.data && !saver.data.ok ? saver.data.errors : {};
+  const saving = saver.state !== "idle";
+
+  const save = () => {
+    const payload: ChartConfig = { ...chart, tags: parseTagList(tagText) };
+    saver.submit(
+      { intent: "save", chart: payload } as unknown as Record<string, string>,
+      { method: "POST", encType: "application/json" },
+    );
+  };
+
+  const remove = () => {
+    if (!window.confirm(`Delete “${chart.name}”? Storefront blocks using it will stop showing.`)) return;
+    saver.submit({ intent: "delete" }, { method: "POST", encType: "application/json" });
+  };
+
+  const pickSample = async () => {
+    const selected = await shopify.resourcePicker({ type: "product", action: "select" });
+    if (selected && selected.length) setSampleProductId(selected[0].id);
+  };
+
+  /* ---------- preview data ---------- */
+  const product = sampleProductId ? preview.data?.product ?? null : null;
+  const entries = useMemo(
+    () =>
+      product
+        ? metafieldEntries(product.metafield?.type, product.metafield?.value)
+        : SAMPLE_ENTRIES,
+    [product],
+  );
+  const rows = useMemo(
+    () => parseEntries(entries, chart.delimiter),
+    [entries, chart.delimiter],
+  );
+  const tagsNow = parseTagList(tagText);
+  const tagMatch = product
+    ? matchesTags({ tags: tagsNow, tag_match: chart.tag_match }, product.tags)
+    : null;
+
+  const selectedDef = `${chart.namespace}.${chart.key}`;
+  const knownDef = definitions.some((d) => `${d.namespace}.${d.key}` === selectedDef);
+
+  return (
+    <s-page heading={isNew ? "Create chart" : chart.name || "Edit chart"}>
+      <s-link slot="breadcrumb-actions" href="/app">
+        Charts
+      </s-link>
+      <s-button
+        slot="primary-action"
+        variant="primary"
+        onClick={save}
+        {...(saving ? { loading: true } : {})}
+      >
+        Save
+      </s-button>
+      {!isNew && (
+        <s-button slot="secondary-actions" tone="critical" onClick={remove}>
+          Delete chart
+        </s-button>
+      )}
+
+      {saver.data && !saver.data.ok && saver.data.message && (
+        <s-banner tone="critical" heading="Couldn't save chart">
+          {saver.data.message}
+        </s-banner>
+      )}
+
+      {/* ---------------- Basics ---------------- */}
+      <s-section heading="Chart">
+        <s-stack direction="block" gap="base">
+          <s-text-field
+            label="Chart name"
+            details="Only visible in this app"
+            placeholder="Hole saw max RPM"
+            value={chart.name}
+            error={errors.name}
+            onInput={(e) => {
+              const name = val(e);
+              setChart((c) => ({
+                ...c,
+                name,
+                handle: handleTouched ? c.handle : slugify(name),
+              }));
+            }}
+          />
+          <s-text-field
+            label="Handle"
+            details="Used by the theme block to pick this chart. Lowercase letters, numbers and dashes."
+            value={chart.handle}
+            error={errors.handle}
+            onInput={(e) => {
+              setHandleTouched(true);
+              set("handle", val(e));
+            }}
+            onChange={(e) => set("handle", slugify(val(e)))}
+          />
+          <s-text-field
+            label="Storefront heading"
+            details="Shown above the table. Leave blank for no heading."
+            value={chart.title}
+            onInput={(e) => set("title", val(e))}
+          />
+          <s-checkbox
+            label="Enabled"
+            details="Disabled charts are never shown on the storefront."
+            checked={chart.enabled}
+            onChange={(e) =>
+              set("enabled", (e.currentTarget as unknown as { checked: boolean }).checked)
+            }
+          />
+        </s-stack>
+      </s-section>
+
+      {/* ---------------- Data source ---------------- */}
+      <s-section heading="Data source">
+        <s-stack direction="block" gap="base">
+          <s-paragraph>
+            Pick the product metafield that holds the data. Each value in the
+            list should look like{" "}
+            <s-text type="strong">HEADER{chart.delimiter || ": "}VALUE</s-text>.
+          </s-paragraph>
+          <s-select
+            label="Product metafield"
+            value={knownDef ? selectedDef : ""}
+            onChange={(e) => {
+              const v = val(e);
+              if (!v) return;
+              const [namespace, ...rest] = v.split(".");
+              setChart((c) => ({ ...c, namespace, key: rest.join(".") }));
+            }}
+          >
+            <s-option value="">Enter namespace and key manually</s-option>
+            {definitions.map((d) => (
+              <s-option key={`${d.namespace}.${d.key}`} value={`${d.namespace}.${d.key}`}>
+                {`${d.name} — ${d.namespace}.${d.key} (${d.type})`}
+              </s-option>
+            ))}
+          </s-select>
+          <s-stack direction="inline" gap="base">
+            <s-box inlineSize="48%">
+              <s-text-field
+                label="Namespace"
+                value={chart.namespace}
+                error={errors.namespace}
+                onInput={(e) => set("namespace", val(e).trim())}
+              />
+            </s-box>
+            <s-box inlineSize="48%">
+              <s-text-field
+                label="Key"
+                value={chart.key}
+                error={errors.key}
+                onInput={(e) => set("key", val(e).trim())}
+              />
+            </s-box>
+          </s-stack>
+          <s-text-field
+            label="Delimiter"
+            details='Separates the header from the value in each entry. Default is ": " (colon + space). Only the first occurrence is used.'
+            value={chart.delimiter}
+            onInput={(e) => set("delimiter", val(e))}
+          />
+        </s-stack>
+      </s-section>
+
+      {/* ---------------- Visibility ---------------- */}
+      <s-section heading="When to show it">
+        <s-stack direction="block" gap="base">
+          <s-text-field
+            label="Product tags"
+            details="Comma-separated. The chart shows if ANY tag matches. Leave blank to show on every product that has data. Matching ignores upper/lower case."
+            placeholder="Hole saw"
+            value={tagText}
+            onInput={(e) => setTagText(val(e))}
+          />
+          <s-choice-list
+            label="Tag match"
+            values={[chart.tag_match]}
+            onChange={(e) =>
+              set(
+                "tag_match",
+                ((e.currentTarget as unknown as { values: string[] }).values[0] ??
+                  "contains") as ChartConfig["tag_match"],
+              )
+            }
+          >
+            <s-choice value="contains">
+              Tag contains the text (e.g. “Hole saw” matches “Hole Saws - Diamond”)
+            </s-choice>
+            <s-choice value="equals">Tag is exactly the text</s-choice>
+          </s-choice-list>
+          <s-paragraph>
+            <s-text color="subdued">
+              Products with no data in the metafield never show the chart,
+              whatever their tags.
+            </s-text>
+          </s-paragraph>
+        </s-stack>
+      </s-section>
+
+      {/* ---------------- Display ---------------- */}
+      <s-section heading="Display">
+        <s-stack direction="block" gap="base">
+          <s-select
+            label="Layout"
+            value={chart.layout}
+            onChange={(e) => set("layout", val(e) as ChartConfig["layout"])}
+          >
+            <s-option value="horizontal">
+              Horizontal — headers across the top, values beneath
+            </s-option>
+            <s-option value="vertical">
+              Vertical — one row per header (two columns)
+            </s-option>
+          </s-select>
+          {chart.layout === "vertical" && (
+            <s-stack direction="inline" gap="base">
+              <s-box inlineSize="48%">
+                <s-text-field
+                  label="Label column heading"
+                  value={chart.label_heading}
+                  onInput={(e) => set("label_heading", val(e))}
+                />
+              </s-box>
+              <s-box inlineSize="48%">
+                <s-text-field
+                  label="Value column heading"
+                  value={chart.value_heading}
+                  onInput={(e) => set("value_heading", val(e))}
+                />
+              </s-box>
+            </s-stack>
+          )}
+          <s-select
+            label="Header text"
+            value={chart.header_case}
+            onChange={(e) => set("header_case", val(e) as ChartConfig["header_case"])}
+          >
+            <s-option value="as_is">As stored (CERAMIC TILE)</s-option>
+            <s-option value="title">Title case (Ceramic Tile)</s-option>
+            <s-option value="upper">Uppercase (CERAMIC TILE)</s-option>
+          </s-select>
+          <s-text-field
+            label="Value suffix"
+            details='Appended to every value, e.g. " RPM". Include a leading space if you want one.'
+            value={chart.value_suffix}
+            onInput={(e) => set("value_suffix", val(e))}
+          />
+          <s-text-area
+            label="Footnote"
+            details="Optional small print under the table."
+            rows={2}
+            value={chart.footnote}
+            onInput={(e) => set("footnote", val(e))}
+          />
+        </s-stack>
+      </s-section>
+
+      {/* ---------------- Preview (aside) ---------------- */}
+      <s-section slot="aside" heading="Preview">
+        <s-stack direction="block" gap="base">
+          <s-stack direction="inline" gap="small-200" alignItems="center">
+            <s-button onClick={pickSample}>
+              {sampleProductId ? "Change product" : "Preview a product"}
+            </s-button>
+            {sampleProductId && (
+              <s-button variant="tertiary" onClick={() => setSampleProductId(null)}>
+                Use sample data
+              </s-button>
+            )}
+          </s-stack>
+
+          {sampleProductId && preview.state === "loading" && <s-spinner />}
+
+          {product ? (
+            <s-stack direction="block" gap="small-200">
+              <s-text type="strong">{product.title}</s-text>
+              {tagMatch ? (
+                <s-badge tone="success">Tag rule matches — chart will show</s-badge>
+              ) : (
+                <s-badge tone="warning">Tag rule doesn&apos;t match — chart hidden</s-badge>
+              )}
+              {!product.metafield && (
+                <s-badge tone="critical">
+                  No value in {chart.namespace}.{chart.key}
+                </s-badge>
+              )}
+              <s-text color="subdued">
+                Tags: {product.tags.length ? product.tags.join(", ") : "none"}
+              </s-text>
+            </s-stack>
+          ) : (
+            !sampleProductId && (
+              <s-text color="subdued">Showing sample data.</s-text>
+            )
+          )}
+
+          {rows.length > 0 && <ChartPreview chart={chart} rows={rows} />}
+        </s-stack>
+      </s-section>
+
+      {!isNew && (
+        <s-section slot="aside" heading="Add to your theme">
+          <s-paragraph>
+            Add the <s-text type="strong">Product Data Chart</s-text> app block
+            to your product template. Leave its handle blank to show every
+            matching chart, or enter{" "}
+            <s-text type="strong">{chart.handle}</s-text> to show only this one.
+          </s-paragraph>
+          <s-button
+            onClick={() => navigate("/app/setup")}
+            variant="secondary"
+          >
+            Theme setup
+          </s-button>
+        </s-section>
+      )}
+    </s-page>
+  );
+}
+
+function ChartPreview({
+  chart,
+  rows,
+}: {
+  chart: ChartConfig;
+  rows: { header: string; value: string }[];
+}) {
+  const cell: React.CSSProperties = {
+    border: "1px solid #c9cccf",
+    padding: "6px 10px",
+    textAlign: "center",
+    fontSize: 12,
+  };
+  const head: React.CSSProperties = { ...cell, background: "#f1f2f4", fontWeight: 600 };
+  const hdr = (h: string) => formatHeader(h, chart.header_case);
+  const v = (x: string) => (x ? `${x}${chart.value_suffix}` : "—");
+
+  return (
+    <div style={{ overflowX: "auto" }}>
+      {chart.title && (
+        <div style={{ fontWeight: 600, marginBottom: 6 }}>{chart.title}</div>
+      )}
+      <table style={{ borderCollapse: "collapse", width: "100%" }}>
+        {chart.layout === "horizontal" ? (
+          <tbody>
+            <tr>
+              {rows.map((r, i) => (
+                <th key={i} style={head}>
+                  {hdr(r.header)}
+                </th>
+              ))}
+            </tr>
+            <tr>
+              {rows.map((r, i) => (
+                <td key={i} style={cell}>
+                  {v(r.value)}
+                </td>
+              ))}
+            </tr>
+          </tbody>
+        ) : (
+          <>
+            {(chart.label_heading || chart.value_heading) && (
+              <thead>
+                <tr>
+                  <th style={head}>{chart.label_heading}</th>
+                  <th style={head}>{chart.value_heading}</th>
+                </tr>
+              </thead>
+            )}
+            <tbody>
+              {rows.map((r, i) => (
+                <tr key={i}>
+                  <th style={{ ...head, textAlign: "left" }}>{hdr(r.header)}</th>
+                  <td style={cell}>{v(r.value)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </>
+        )}
+      </table>
+      {chart.footnote && (
+        <div style={{ fontSize: 11, color: "#616161", marginTop: 6 }}>
+          {chart.footnote}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export const headers: HeadersFunction = (headersArgs) => {
+  return boundary.headers(headersArgs);
+};
