@@ -1,0 +1,28 @@
+{
+  // Cloudflare Workers config for the Product Data Charts admin app.
+  // The storefront chart is a theme app extension hosted by Shopify; this Worker
+  // only serves the embedded admin UI, OAuth and webhooks.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "product-data-charts",
+  "main": "./workers/app.ts",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  "vars": {
+    "SCOPES": "read_products",
+    // Your Worker's public URL, e.g. https://product-data-charts.<your-subdomain>.workers.dev
+    // or a custom domain. Must match application_url in shopify.app.toml.
+    "SHOPIFY_APP_URL": "https://product-data-charts.REPLACE-ME.workers.dev"
+  },
+  // SHOPIFY_API_KEY and SHOPIFY_API_SECRET are secrets:
+  //   npx wrangler secret put SHOPIFY_API_KEY
+  //   npx wrangler secret put SHOPIFY_API_SECRET
+  "kv_namespaces": [
+    {
+      // Shopify OAuth sessions. Create with: npx wrangler kv namespace create SESSIONS
+      // then paste the id below. (Local dev uses a local simulated KV; any id works there.)
+      "binding": "SESSIONS",
+      "id": "REPLACE_WITH_KV_NAMESPACE_ID"
+    }
+  ]
+}

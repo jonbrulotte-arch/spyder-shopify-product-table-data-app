@@ -1,4 +1,5 @@
 import { reactRouter } from "@react-router/dev/vite";
+import { cloudflare } from "@cloudflare/vite-plugin";
 import { defineConfig, type UserConfig } from "vite";
 import tsconfigPaths from "vite-tsconfig-paths";
 
@@ -35,7 +36,18 @@ if (host === "localhost") {
   };
 }
 
-export default defineConfig({
+// Values the Shopify CLI provides to `shopify app dev`. The Worker runs inside
+// workerd (not Node), so pass them through as Worker vars — in dev only, so they
+// never end up in the production build output.
+const DEV_VARS = [
+  "SHOPIFY_API_KEY",
+  "SHOPIFY_API_SECRET",
+  "SHOPIFY_APP_URL",
+  "SCOPES",
+  "SHOP_CUSTOM_DOMAIN",
+] as const;
+
+export default defineConfig(({ command }) => ({
   server: {
     allowedHosts: [host],
     cors: {
@@ -45,10 +57,21 @@ export default defineConfig({
     hmr: hmrConfig,
     fs: {
       // See https://vitejs.dev/config/server-options.html#server-fs-allow for more information
-      allow: ["app", "node_modules"],
+      allow: ["app", "workers", "node_modules"],
     },
   },
   plugins: [
+    cloudflare({
+      viteEnvironment: { name: "ssr" },
+      config: (workerConfig) => {
+        if (command !== "serve") return;
+        const vars: Record<string, string> = {};
+        for (const name of DEV_VARS) {
+          if (process.env[name]) vars[name] = process.env[name]!;
+        }
+        workerConfig.vars = { ...workerConfig.vars, ...vars };
+      },
+    }),
     reactRouter(),
     tsconfigPaths(),
   ],
@@ -58,4 +81,4 @@ export default defineConfig({
   optimizeDeps: {
     include: ["@shopify/app-bridge-react"],
   },
-}) satisfies UserConfig;
+} satisfies UserConfig));

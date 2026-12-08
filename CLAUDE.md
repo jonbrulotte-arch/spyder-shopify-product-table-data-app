@@ -4,4 +4,6 @@
 
 - Chart definitions are stored as JSON in the app-installation metafield `chart_manager.charts`; the theme block reads it via `app.metafields`.
 - Parsing and tag-matching rules exist twice: `app/lib/charts.ts` (admin preview) and `extensions/product-data-chart/` Liquid (storefront). Keep them in sync.
-- Run `npm test`, `npm run typecheck` and `npx eslint app tests --ext .ts,.tsx` before committing.
+- Run `npm test` and `npm run typecheck` before committing.
+- Hosted on Cloudflare Workers (`wrangler.jsonc`, `workers/app.ts`). Sessions are in Workers KV (`SESSIONS` binding); config is read from `cloudflare:workers` `env`, not `process.env`. No Node-only APIs in server code.
+- Run `npx eslint app tests workers --ext .ts,.tsx`.

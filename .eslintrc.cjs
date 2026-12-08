@@ -74,6 +74,10 @@ module.exports = {
         "plugin:import/recommended",
         "plugin:import/typescript",
       ],
+      rules: {
+        // Runtime-provided modules (Workers runtime / Vite virtual modules).
+        "import/no-unresolved": ["error", { ignore: ["^cloudflare:", "^virtual:"] }],
+      },
     },
 
     // Node

@@ -1,14 +1,13 @@
 import type { HeadersFunction, LoaderFunctionArgs } from "react-router";
 import { useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
-import { authenticate } from "../shopify.server";
+import { apiKey, authenticate } from "../shopify.server";
 
 /** File name (without .liquid) of the app block in extensions/product-data-chart/blocks. */
 const BLOCK_HANDLE = "product-data-chart";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { session } = await authenticate.admin(request);
-  const apiKey = process.env.SHOPIFY_API_KEY || "";
   const params = new URLSearchParams({
     template: "product",
     addAppBlockId: `${apiKey}/${BLOCK_HANDLE}`,

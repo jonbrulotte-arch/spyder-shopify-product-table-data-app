@@ -52,6 +52,8 @@ doesn't qualify. Shoppers see nothing at all.
 ## Project layout
 
 ```
+workers/app.ts                 Cloudflare Worker entry
+wrangler.jsonc                 Worker config (vars, KV binding)
 app/lib/charts.ts              chart model, parsing, tag matching (shared, unit-tested)
 app/lib/charts.server.ts       Admin GraphQL: load/save charts, metafield definitions, preview
 app/routes/app._index.tsx      chart list
@@ -67,7 +69,7 @@ the same parsing and tag rules — change both together.
 
 ## Development
 
-Requires Node ≥ 22.12 and the [Shopify CLI](https://shopify.dev/docs/apps/tools/cli).
+Requires Node ≥ 22.12 and the [Shopify CLI](https://shopify.dev/docs/apps/tools/cli). Wrangler (Cloudflare's CLI) is installed with the project.
 
 ```bash
 npm install
@@ -79,25 +81,34 @@ npm run typecheck
 First `npm run dev` asks you to create or pick an app in your Partner/Dev
 Dashboard and fills in `client_id` in `shopify.app.toml`.
 
-## Hosting on Fly.io (SQLite)
+## Hosting on Cloudflare Workers
 
-The database only stores Shopify login sessions; chart data lives in Shopify
-metafields, and the storefront never calls this server. One small machine plus
-a 1 GB volume is enough.
+The admin app runs as a Cloudflare Worker. Shopify login sessions are stored in
+**Workers KV**; there is no SQL database. Chart data lives in Shopify
+metafields, and the storefront block is hosted by Shopify, so the Worker only
+serves the admin UI, OAuth and webhooks. This is comfortably within the Workers free plan.
 
-1. `fly launch --no-deploy --copy-config` — use the name you put in `fly.toml`
-   (replace both `REPLACE-ME`s first).
-2. `fly volumes create data --size 1 --region yyz` (same region as `fly.toml`).
-3. `fly secrets set SHOPIFY_API_KEY=... SHOPIFY_API_SECRET=...` (from the app's
-   page in the Shopify developer dashboard).
-4. `fly deploy`, then `fly scale count 1` — SQLite on a volume means exactly one machine.
-5. In `shopify.app.toml` set `application_url` to `https://<app>.fly.dev`, set
+One-time setup (run from the repo, logged in with `npx wrangler login`):
+
+1. Create the session store and paste the printed `id` into `wrangler.jsonc`:
+   `npx wrangler kv namespace create SESSIONS`
+2. In `wrangler.jsonc`, set `SHOPIFY_APP_URL` to the Worker's URL
+   (`https://product-data-charts.<your-subdomain>.workers.dev`, or a custom domain).
+3. Add the secrets (from the app's page in the Shopify developer dashboard):
+   `npx wrangler secret put SHOPIFY_API_KEY` and `npx wrangler secret put SHOPIFY_API_SECRET`
+4. Deploy the Worker: `npm run deploy:worker`
+5. In `shopify.app.toml` set `application_url` to the same URL, set
    `automatically_update_urls_on_dev = false`, add
-   `[auth] redirect_urls = ["https://<app>.fly.dev/auth/callback"]`, then
-   `npm run deploy` (also publishes the theme block).
+   `[auth] redirect_urls = ["https://<worker-url>/auth/callback"]`, then
+   `npm run deploy` (publishes app config + the theme block).
 
-Migrations run automatically on start (`npm run docker-start`). The SQLite file
-is at `/app/prisma/data/app.sqlite` on the volume (`prisma/data/` locally).
+Later code changes: `npm run deploy:worker` (Worker) and/or `npm run deploy`
+(theme block / app config).
+
+Local dev is unchanged: `npm run dev` runs the Worker in a local Workers
+runtime with a simulated KV; `vite.config.ts` passes the Shopify CLI's
+credentials in as Worker vars (dev only, never into the build).
+After editing `wrangler.jsonc`, run `npm run cf-typegen` to refresh `worker-configuration.d.ts`.
 
 Scopes: `read_products` (to list metafield definitions and preview products).
 Chart definitions are stored on the app installation, which needs no extra scope.
