@@ -10,7 +10,8 @@ generator client {
 // See https://www.prisma.io/docs/orm/reference/prisma-schema-reference#string for more information
 datasource db {
   provider = "sqlite"
-  url      = "file:dev.sqlite"
+  // prisma/data/ is a persistent volume on Fly.io (see fly.toml); a plain folder locally.
+  url      = "file:data/app.sqlite"
 }
 
 model Session {

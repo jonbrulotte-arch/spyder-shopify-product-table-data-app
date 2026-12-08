@@ -79,10 +79,25 @@ npm run typecheck
 First `npm run dev` asks you to create or pick an app in your Partner/Dev
 Dashboard and fills in `client_id` in `shopify.app.toml`.
 
-Deploy the extension + app config with `npm run deploy`; host the web app
-anywhere that runs Node (see `Dockerfile`). Sessions are stored in SQLite via
-Prisma by default — switch `prisma/schema.prisma` to Postgres/MySQL for
-production hosting.
+## Hosting on Fly.io (SQLite)
+
+The database only stores Shopify login sessions; chart data lives in Shopify
+metafields, and the storefront never calls this server. One small machine plus
+a 1 GB volume is enough.
+
+1. `fly launch --no-deploy --copy-config` — use the name you put in `fly.toml`
+   (replace both `REPLACE-ME`s first).
+2. `fly volumes create data --size 1 --region yyz` (same region as `fly.toml`).
+3. `fly secrets set SHOPIFY_API_KEY=... SHOPIFY_API_SECRET=...` (from the app's
+   page in the Shopify developer dashboard).
+4. `fly deploy`, then `fly scale count 1` — SQLite on a volume means exactly one machine.
+5. In `shopify.app.toml` set `application_url` to `https://<app>.fly.dev`, set
+   `automatically_update_urls_on_dev = false`, add
+   `[auth] redirect_urls = ["https://<app>.fly.dev/auth/callback"]`, then
+   `npm run deploy` (also publishes the theme block).
+
+Migrations run automatically on start (`npm run docker-start`). The SQLite file
+is at `/app/prisma/data/app.sqlite` on the volume (`prisma/data/` locally).
 
 Scopes: `read_products` (to list metafield definitions and preview products).
 Chart definitions are stored on the app installation, which needs no extra scope.
