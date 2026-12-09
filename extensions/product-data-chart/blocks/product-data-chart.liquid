@@ -87,6 +87,30 @@
   {%- endfor -%}
 {%- endcapture -%}
 
+{%- capture page_link -%}
+  {%- if block.settings.grouped_page != blank -%}
+    {%- liquid
+      assign link_text = block.settings.grouped_link_text | strip
+      if link_text == blank
+        assign link_text = 'product_data_chart.grouped_link_default' | t
+      endif
+      assign link_href = block.settings.grouped_page
+      if block.settings.grouped_link_jump
+        assign link_href = link_href | append: '#pdc-p-' | append: product.handle
+      endif
+    -%}
+    <p class="pdc__page-link pdc__page-link--{{ block.settings.grouped_link_position }}">
+      <a
+        class="pdc__page-link-a{% if block.settings.grouped_link_style == 'button' %} button{% endif %}"
+        href="{{ link_href | escape }}"
+      >
+        <span>{{ link_text | escape }}</span>
+        <svg class="pdc__page-link-icon" aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M9.3 3.3 8 4.6 10.4 7H2v2h8.4L8 11.4l1.3 1.3L14 8z"/></svg>
+      </a>
+    </p>
+  {%- endif -%}
+{%- endcapture -%}
+
 {%- comment -%} Render nothing at all (no wrapper, no spacing) when there is no chart. {%- endcomment -%}
 {%- if rendered > 0 or request.design_mode -%}
 <div
@@ -113,7 +137,9 @@
   "
   {{ block.shopify_attributes }}
 >
+  {%- if rendered > 0 and block.settings.grouped_link_position == 'top' -%}{{ page_link }}{%- endif -%}
   {{ charts_html }}
+  {%- if rendered > 0 and block.settings.grouped_link_position == 'bottom' -%}{{ page_link }}{%- endif -%}
   {%- if rendered == 0 and request.design_mode -%}
     <p class="pdc__editor-hint">
       {%- if chart_count == 0 -%}
@@ -234,6 +260,63 @@
       "step": 4,
       "unit": "px",
       "default": 16
+    },
+    {
+      "type": "header",
+      "content": "Link to grouped tables",
+      "info": "Links from this chart to the page with the Grouped Data Chart block, so visitors can compare every product. Shown only when a chart is shown."
+    },
+    {
+      "type": "url",
+      "id": "grouped_page",
+      "label": "Grouped tables page",
+      "info": "Pick the page that has the Grouped Data Chart block. Leave empty for no link."
+    },
+    {
+      "type": "text",
+      "id": "grouped_link_text",
+      "label": "Link text",
+      "info": "Say where the link goes, e.g. \"Compare all models\".",
+      "default": "Compare all models"
+    },
+    {
+      "type": "checkbox",
+      "id": "grouped_link_jump",
+      "label": "Jump to this product's row",
+      "info": "Scrolls the grouped page to this product and outlines its row.",
+      "default": true
+    },
+    {
+      "type": "select",
+      "id": "grouped_link_position",
+      "label": "Link position",
+      "options": [
+        {
+          "value": "top",
+          "label": "Above the chart"
+        },
+        {
+          "value": "bottom",
+          "label": "Below the chart"
+        }
+      ],
+      "default": "bottom"
+    },
+    {
+      "type": "select",
+      "id": "grouped_link_style",
+      "label": "Link style",
+      "options": [
+        {
+          "value": "link",
+          "label": "Text link"
+        },
+        {
+          "value": "button",
+          "label": "Theme button"
+        }
+      ],
+      "default": "link"
     },
     {
       "type": "header",

@@ -60,6 +60,11 @@ The chart editor preview shows them too. Block settings control visibility, size
 - **Size and position**: full width, fit to content, or a custom maximum width; left / center / right.
 - Heading font size, alignment, color and HTML tag; header and value font sizes, header weight, row height, corner radius, colors, margins.
 - **Horizontal charts on mobile** — stack into two columns (default) or scroll sideways.
+- **Link to grouped tables** — pick the page that has the Grouped Data Chart
+  block to show a link (text or theme button, above or below the chart). With
+  **Jump to this product's row** on, the link ends in `#pdc-p-<product handle>`:
+  the grouped page scrolls to that product's row and outlines it. Grouped rows
+  carry that id whenever the product is in the chart.
 
 In the theme editor, a dashed note explains why nothing shows when a product
 doesn't qualify. Shoppers see nothing at all.

@@ -344,6 +344,7 @@
 .pdc .pdc-grouped__download-link {
   display: inline-flex;
   align-items: center;
+  min-height: 24px; /* WCAG 2.2 target size */
   gap: 0.4em;
 }
 .pdc .pdc-grouped__download-link:not(.button) {
@@ -355,4 +356,46 @@
   flex: none;
   width: 1em;
   height: 1em;
+}
+
+/* ---------- Link from the product chart to the grouped tables page ---------- */
+.pdc .pdc__page-link {
+  font-size: max(14px, var(--pdc-value-size, 14px));
+}
+.pdc .pdc__page-link--top {
+  margin: 0 0 1em;
+}
+.pdc .pdc__page-link--bottom {
+  margin: 1em 0 0;
+}
+.pdc .pdc__page-link-a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px; /* WCAG 2.2 target size */
+  gap: 0.4em;
+}
+.pdc .pdc__page-link-a:not(.button) {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.pdc .pdc__page-link-icon {
+  flex: none;
+  width: 1em;
+  height: 1em;
+}
+
+/* Row a product page linked to (#pdc-p-<handle>): keep it clear of sticky
+   theme headers and outline it (not color alone, so it works for everyone). */
+.pdc .pdc__table--grid tbody tr[id] {
+  scroll-margin-top: 30vh;
+}
+.pdc .pdc__table--grid tbody tr:target > * {
+  box-shadow: inset 0 3px 0 currentColor, inset 0 -3px 0 currentColor;
+}
+.pdc .pdc__table--grid tbody tr:target > :first-child {
+  box-shadow: inset 0 3px 0 currentColor, inset 0 -3px 0 currentColor, inset 3px 0 0 currentColor;
+}
+.pdc .pdc__table--grid tbody tr:target > :last-child {
+  box-shadow: inset 0 3px 0 currentColor, inset 0 -3px 0 currentColor, inset -3px 0 0 currentColor;
 }

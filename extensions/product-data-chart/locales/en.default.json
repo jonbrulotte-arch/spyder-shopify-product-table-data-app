@@ -7,6 +7,7 @@
     "grouped_hint_not_built": "Grouped Data Chart: this chart hasn't been built yet. Open it in the app and click Rebuild now.",
     "grouped_hint_no_groups": "Grouped Data Chart: no products matched this chart (or the group filter hides every group).",
     "no_data": "No data",
-    "pdf_link_default": "Download all tables"
+    "pdf_link_default": "Download all tables",
+    "grouped_link_default": "Compare all models"
   }
 }

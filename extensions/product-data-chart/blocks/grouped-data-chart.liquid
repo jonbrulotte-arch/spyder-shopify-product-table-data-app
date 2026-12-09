@@ -195,7 +195,8 @@
           </thead>
           <tbody>
             {%- for row in group.rows -%}
-              <tr>
+              {%- comment -%} Anchor for the product block's "Jump to this product's row" link. {%- endcomment -%}
+              <tr{% if row.url != blank %} id="pdc-p-{{ row.url | split: '/' | last | escape }}"{% endif %}>
                 <th scope="row" class="pdc__value pdc-grid__sku">
                   {%- if block.settings.link_skus and row.url != blank -%}
                     <a href="{{ row.url | escape }}" title="{{ row.title | escape }}">{{ row.sku | default: row.title | escape }}</a>
