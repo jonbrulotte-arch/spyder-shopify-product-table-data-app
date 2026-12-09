@@ -125,19 +125,20 @@
   border-left: 1px solid var(--pdc-border, #d4d4d4);
 }
 
-/* Top edge: first row of the table, or the row right under the icon row. */
-.pdc .pdc__table > :first-child > tr:first-child > :not(.pdc__icon-cell),
+/* Top edge: first row of the table (after the visually hidden caption, if
+   any), or the row right under the icon row. */
+.pdc .pdc__table > :is(:first-child, caption + *) > tr:first-child > :not(.pdc__icon-cell),
 .pdc .pdc__table tr.pdc__icon-row + tr > * {
   border-top: 1px solid var(--pdc-border, #d4d4d4);
 }
 
 /* Rounded corners. */
-.pdc .pdc__table > :first-child > tr:first-child > :first-child:not(.pdc__icon-cell),
-.pdc .pdc__table > :first-child > tr:first-child > .pdc__icon-cell + :not(.pdc__icon-cell),
+.pdc .pdc__table > :is(:first-child, caption + *) > tr:first-child > :first-child:not(.pdc__icon-cell),
+.pdc .pdc__table > :is(:first-child, caption + *) > tr:first-child > .pdc__icon-cell + :not(.pdc__icon-cell),
 .pdc .pdc__table tr.pdc__icon-row + tr > :first-child {
   border-top-left-radius: var(--pdc-radius, 0);
 }
-.pdc .pdc__table > :first-child > tr:first-child > :last-child:not(.pdc__icon-cell),
+.pdc .pdc__table > :is(:first-child, caption + *) > tr:first-child > :last-child:not(.pdc__icon-cell),
 .pdc .pdc__table tr.pdc__icon-row + tr > :last-child {
   border-top-right-radius: var(--pdc-radius, 0);
 }
