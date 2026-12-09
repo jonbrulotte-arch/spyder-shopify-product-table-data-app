@@ -151,8 +151,9 @@ export async function buildGroupedChart(admin: Admin, chart: ChartConfig) {
 
 /**
  * Builds and saves one grouped chart's tables (for the theme) and report (for
- * the admin), and its PDF when enabled. A PDF failure keeps the previous PDF
- * and is recorded in the report; it never blocks the tables.
+ * the admin). Fast enough for a request. The PDF is NOT built here: it takes
+ * far more CPU, so callers run `buildAndPublishPdf` separately (after the
+ * response, or in the cron), and a PDF problem can never lose the tables.
  */
 export async function rebuildGroupedChart(
   admin: Admin,
@@ -160,24 +161,65 @@ export async function rebuildGroupedChart(
   installationId: string,
 ): Promise<{ data: GroupedData; report: BuildReport }> {
   const built = await buildGroupedChart(admin, chart);
-  const previous = (await loadGroupedData(admin, chart.id))?.pdf;
+  const previous = await loadGroupedData(admin, chart.id);
 
-  if (chart.pdf_enabled && built.data.groups.length) {
-    try {
-      const { branding } = await loadBranding(admin);
-      built.data.pdf = await publishChartPdf(admin, chart, built.data, branding, previous);
-    } catch (err) {
-      console.warn("PDF build failed", chart.id, err);
-      built.report.pdf_error = (err as Error).message;
-      if (previous) built.data.pdf = previous;
-    }
-  } else if (previous?.file_id) {
-    await deleteShopifyFile(admin, previous.file_id);
+  if (needsPdf(chart, built.data)) {
+    // Keep serving the previous PDF until the new one is ready.
+    if (previous?.pdf) built.data.pdf = previous.pdf;
+    built.data.pdf_pending = new Date().toISOString();
+  } else if (previous?.pdf?.file_id) {
+    await deleteShopifyFile(admin, previous.pdf.file_id);
   }
 
   await saveAppJson(admin, installationId, groupedDataKey(chart.id), built.data);
   await saveAppJson(admin, installationId, groupedReportKey(chart.id), built.report);
   return built;
+}
+
+export const needsPdf = (chart: ChartConfig, data: Pick<GroupedData, "groups">) =>
+  chart.pdf_enabled && data.groups.length > 0;
+
+/**
+ * Renders the chart's PDF from its saved tables and publishes it. Errors are
+ * recorded on the chart (shown in the admin) rather than thrown.
+ */
+export async function buildAndPublishPdf(
+  admin: Admin,
+  chart: ChartConfig,
+  installationId: string,
+): Promise<{ ok: boolean; message: string }> {
+  const data = await loadGroupedData(admin, chart.id);
+  if (!data || !needsPdf(chart, data)) return { ok: true, message: "No PDF needed" };
+  const report = await loadGroupedReport(admin, chart.id);
+  let result: { ok: boolean; message: string };
+  try {
+    const { branding } = await loadBranding(admin);
+    data.pdf = await publishChartPdf(admin, chart, data, branding, data.pdf);
+    if (report) delete report.pdf_error;
+    result = { ok: true, message: `PDF ${data.pdf.size} bytes` };
+  } catch (err) {
+    console.warn("PDF build failed", chart.id, err);
+    if (report) report.pdf_error = (err as Error).message;
+    result = { ok: false, message: (err as Error).message };
+  }
+  delete data.pdf_pending;
+  await saveAppJson(admin, installationId, groupedDataKey(chart.id), data);
+  if (report) await saveAppJson(admin, installationId, groupedReportKey(chart.id), report);
+  return result;
+}
+
+/** Records that a PDF build was cut off (e.g. the Worker hit its CPU limit). */
+export async function markPdfStalled(admin: Admin, chartId: string, message: string) {
+  const [data, report] = await Promise.all([loadGroupedData(admin, chartId), loadGroupedReport(admin, chartId)]);
+  const { installationId } = await loadAppJson(admin, groupedDataKey(chartId));
+  if (data) {
+    delete data.pdf_pending;
+    await saveAppJson(admin, installationId, groupedDataKey(chartId), data);
+  }
+  if (report) {
+    report.pdf_error = message;
+    await saveAppJson(admin, installationId, groupedReportKey(chartId), report);
+  }
 }
 
 export interface ProductCheck {
@@ -220,14 +262,16 @@ export async function checkProducts(
   }));
 }
 
-/** Rebuilds every grouped chart in the store. Returns per-chart results. */
+/** Rebuilds every grouped chart's tables. Returns per-chart results and the charts that need a PDF. */
 export async function rebuildAllGroupedCharts(admin: Admin) {
   const { store, installationId } = await loadStore(admin);
   const results: { chart: string; ok: boolean; message: string }[] = [];
+  const pdfCharts: ChartConfig[] = [];
   for (const chart of store.charts) {
     if (chart.type !== "grouped") continue;
     try {
       const built = await rebuildGroupedChart(admin, chart, installationId);
+      if (needsPdf(chart, built.data)) pdfCharts.push(chart);
       results.push({
         chart: chart.name,
         ok: true,
@@ -237,7 +281,7 @@ export async function rebuildAllGroupedCharts(admin: Admin) {
       results.push({ chart: chart.name, ok: false, message: (err as Error).message });
     }
   }
-  return results;
+  return { results, pdfCharts, installationId };
 }
 
 /** Last saved build for a chart (for status display), or null. */

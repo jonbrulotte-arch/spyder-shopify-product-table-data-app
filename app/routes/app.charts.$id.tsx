@@ -43,6 +43,7 @@ import {
   loadGroupedData,
   loadGroupedReport,
   type ProductCheck,
+  needsPdf,
   rebuildGroupedChart,
 } from "../lib/grouped.server";
 import { trimForPreview, type BuildReport, type GroupedPreview } from "../lib/grouped";
@@ -50,6 +51,7 @@ import { GroupedChartSettings, GroupedPreviewPanel } from "../components/Grouped
 import { NoData, ScrollRegion } from "../components/a11y";
 import { BuildReportSection } from "../components/BuildReport";
 import { PdfSettings } from "../components/PdfSettings";
+import { runPdfJob } from "../lib/rebuild.server";
 import { loadBranding, loadShopName } from "../lib/branding.server";
 import { EMPTY_BRANDING } from "../lib/branding";
 
@@ -109,22 +111,33 @@ type ActionResult =
     }
   | { ok: false; errors: ValidationErrors; message?: string };
 
-/** Builds + saves a grouped chart's tables; failures become a warning, not an error. */
+type Ctx = ActionFunctionArgs["context"];
+
+/**
+ * Builds + saves a grouped chart's tables; failures become a warning, not an
+ * error. The PDF is queued to build after the response is sent, so its CPU
+ * time never holds up (or, on a CPU limit, breaks) the merchant's request.
+ */
 async function rebuild(
   admin: Parameters<typeof rebuildGroupedChart>[0],
   chart: ChartConfig,
   installationId: string,
+  shop: string,
+  context: Ctx,
 ): Promise<{ built?: GroupedPreview | null; report?: BuildReport; warning?: string }> {
   try {
     const { data: built, report } = await rebuildGroupedChart(admin, chart, installationId);
+    if (needsPdf(chart, built)) {
+      context.cloudflare.ctx.waitUntil(runPdfJob(admin, shop, chart, installationId));
+    }
     return { built: trimForPreview(built), report };
   } catch (err) {
     return { warning: `Saved, but building the tables failed: ${(err as Error).message}` };
   }
 }
 
-export const action = async ({ request, params }: ActionFunctionArgs) => {
-  const { admin } = await authenticate.admin(request);
+export const action = async ({ request, params, context }: ActionFunctionArgs) => {
+  const { admin, session } = await authenticate.admin(request);
   const { store, installationId } = await loadStore(admin);
   const body = (await request.json()) as {
     intent: "save" | "delete" | "rebuild" | "check";
@@ -157,15 +170,12 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
   if (body.intent === "rebuild") {
     const existing = store.charts.find((c) => c.id === params.id);
     if (!existing) throw new Response("Chart not found", { status: 404 });
-    try {
-      const { data: built, report } = await rebuildGroupedChart(admin, existing, installationId);
-      return data<ActionResult>({ ok: true, built: trimForPreview(built), report });
-    } catch (err) {
-      return data<ActionResult>(
-        { ok: false, errors: {}, message: (err as Error).message },
-        { status: 500 },
-      );
-    }
+    const result = await rebuild(admin, existing, installationId, session.shop, context);
+    if (!result.warning) return data<ActionResult>({ ok: true, ...result });
+    return data<ActionResult>(
+      { ok: false, errors: {}, message: result.warning.replace(/^Saved, but b/, "B") },
+      { status: 500 },
+    );
   }
 
   const isNew = params.id === "new";
@@ -198,7 +208,8 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
     );
   }
 
-  const result = chart.type === "grouped" ? await rebuild(admin, chart, installationId) : {};
+  const result =
+    chart.type === "grouped" ? await rebuild(admin, chart, installationId, session.shop, context) : {};
 
   if (isNew) {
     const qs = new URLSearchParams({ created: "1" });
@@ -271,7 +282,9 @@ function ChartEditor({
 
   useEffect(() => {
     if (rebuilder.state === "idle" && rebuilder.data) {
-      if (rebuilder.data.ok) shopify.toast.show("Tables rebuilt");
+      if (rebuilder.data.ok) shopify.toast.show(
+          rebuilder.data.built?.pdf_pending ? "Tables rebuilt; PDF building in the background" : "Tables rebuilt",
+        );
       else shopify.toast.show(rebuilder.data.message || "Rebuild failed", { isError: true });
     }
   }, [rebuilder.state, rebuilder.data, shopify]);
@@ -593,6 +606,7 @@ function ChartEditor({
           shopName={shopName}
           pdf={latestBuilt?.pdf}
           pdfError={latestReport?.pdf_error}
+          pdfPending={latestBuilt?.pdf_pending}
           isNew={isNew}
         />
       )}

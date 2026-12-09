@@ -24,6 +24,7 @@ export function PdfSettings({
   shopName,
   pdf,
   pdfError,
+  pdfPending,
   isNew,
 }: {
   chart: ChartConfig;
@@ -32,6 +33,7 @@ export function PdfSettings({
   shopName: string;
   pdf: GroupedPdf | undefined;
   pdfError: string | undefined;
+  pdfPending?: string;
   isNew: boolean;
 }) {
   const set = <K extends keyof ChartConfig>(k: K, v: ChartConfig[K]) =>
@@ -98,7 +100,7 @@ export function PdfSettings({
               </s-text>
             </s-stack>
             <LogoSettings initial={initialBranding} shopName={shopName} />
-            <CurrentPdf pdf={pdf} error={pdfError} isNew={isNew} />
+            <CurrentPdf pdf={pdf} error={pdfError} pending={pdfPending} isNew={isNew} />
           </>
         )}
       </s-stack>
@@ -195,9 +197,26 @@ function LogoSettings({ initial, shopName }: { initial: Branding; shopName: stri
   );
 }
 
-function CurrentPdf({ pdf, error, isNew }: { pdf: GroupedPdf | undefined; error?: string; isNew: boolean }) {
+function CurrentPdf({
+  pdf,
+  error,
+  pending,
+  isNew,
+}: {
+  pdf: GroupedPdf | undefined;
+  error?: string;
+  pending?: string;
+  isNew: boolean;
+}) {
   return (
     <s-stack direction="block" gap="small-200">
+      {pending && !error && (
+        <s-banner tone="info" heading="Building the PDF">
+          The tables are saved. The PDF is being built in the background and
+          usually takes under a minute; reload this page to see it.
+          {pdf ? " Until then, visitors get the previous PDF." : ""}
+        </s-banner>
+      )}
       {error && (
         <s-banner tone="warning" heading="The PDF wasn't updated">
           {error} {pdf ? "Visitors still get the previous PDF." : ""}

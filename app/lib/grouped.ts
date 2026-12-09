@@ -75,6 +75,8 @@ export interface GroupedData {
   version: 1;
   /** Set when the chart's PDF option is on and the PDF was published. */
   pdf?: GroupedPdf;
+  /** When a new PDF was queued; cleared when it's published or fails. */
+  pdf_pending?: string;
   chart_id: string;
   built_at: string;
   product_count: number;
