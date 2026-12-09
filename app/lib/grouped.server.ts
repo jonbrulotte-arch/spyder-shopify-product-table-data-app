@@ -1,5 +1,8 @@
 import { CHART_NAMESPACE, type ChartConfig } from "./charts";
 import { gql, loadAppJson, loadStore, saveAppJson, type Admin } from "./charts.server";
+import { loadBranding } from "./branding.server";
+import { deleteShopifyFile } from "./files.server";
+import { publishChartPdf } from "./pdf.server";
 import {
   buildGrouped,
   diagnoseProduct,
@@ -146,13 +149,32 @@ export async function buildGroupedChart(admin: Admin, chart: ChartConfig) {
   return buildGrouped(chart, products);
 }
 
-/** Builds and saves one grouped chart's tables (for the theme) and report (for the admin). */
+/**
+ * Builds and saves one grouped chart's tables (for the theme) and report (for
+ * the admin), and its PDF when enabled. A PDF failure keeps the previous PDF
+ * and is recorded in the report; it never blocks the tables.
+ */
 export async function rebuildGroupedChart(
   admin: Admin,
   chart: ChartConfig,
   installationId: string,
 ): Promise<{ data: GroupedData; report: BuildReport }> {
   const built = await buildGroupedChart(admin, chart);
+  const previous = (await loadGroupedData(admin, chart.id))?.pdf;
+
+  if (chart.pdf_enabled && built.data.groups.length) {
+    try {
+      const { branding } = await loadBranding(admin);
+      built.data.pdf = await publishChartPdf(admin, chart, built.data, branding, previous);
+    } catch (err) {
+      console.warn("PDF build failed", chart.id, err);
+      built.report.pdf_error = (err as Error).message;
+      if (previous) built.data.pdf = previous;
+    }
+  } else if (previous?.file_id) {
+    await deleteShopifyFile(admin, previous.file_id);
+  }
+
   await saveAppJson(admin, installationId, groupedDataKey(chart.id), built.data);
   await saveAppJson(admin, installationId, groupedReportKey(chart.id), built.report);
   return built;
@@ -246,8 +268,10 @@ export async function loadGroupedReport(
   }
 }
 
-/** Removes a deleted chart's saved tables and report. */
+/** Removes a deleted chart's saved tables, report and PDF. */
 export async function deleteGroupedData(admin: Admin, installationId: string, chartId: string) {
+  const pdf = (await loadGroupedData(admin, chartId))?.pdf;
+  if (pdf?.file_id) await deleteShopifyFile(admin, pdf.file_id);
   try {
     await gql(
       admin,

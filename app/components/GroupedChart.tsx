@@ -6,8 +6,9 @@ import {
   type ChartConfig,
   type ValidationErrors,
 } from "../lib/charts";
-import type { GroupedPreview } from "../lib/grouped";
+import { defaultGroupName, groupDisplayName, type GroupedPreview } from "../lib/grouped";
 import { findIcon, type IconConfig } from "../lib/icons";
+import { NoData, ScrollRegion } from "./a11y";
 
 type Definition = { name: string; namespace: string; key: string; type: string };
 type InputEvent = { currentTarget: unknown };
@@ -208,10 +209,6 @@ export function GroupedChartSettings({
   );
 }
 
-/** "Bi-Metal — Metal and Wood": the name a table gets when it isn't renamed. */
-export const defaultGroupName = (primary: string, secondary: string) =>
-  secondary ? `${primary} — ${secondary}` : primary;
-
 /** Rename the tables found by the last build; names are kept by group values. */
 function TableNames({
   chart,
@@ -370,14 +367,18 @@ function GroupTable({
   };
   const head: React.CSSProperties = { ...cell, background: "#f1f2f4", fontWeight: 600 };
   const hasDiameter = Boolean(chart.diameter_key);
-  const span = group.columns.length + (hasDiameter ? 2 : 1);
   const iconUrls = group.columns.map((c) => findIcon(c, icons)?.url ?? "");
   return (
-    <div style={{ overflowX: "auto" }}>
+    <ScrollRegion label={groupDisplayName(group)}>
       <table style={{ borderCollapse: "collapse", width: "100%" }}>
+        <caption
+          style={{ ...head, display: "table-caption", background: "#5bc4ee", fontSize: 12, fontWeight: 700 }}
+        >
+          {groupDisplayName(group)}
+        </caption>
         <thead>
           {iconUrls.some(Boolean) && (
-            <tr>
+            <tr aria-hidden="true">
               <td colSpan={hasDiameter ? 2 : 1} />
               {iconUrls.map((u, i) => (
                 <td key={i} style={{ textAlign: "center", padding: "0 2px 3px" }}>
@@ -387,15 +388,10 @@ function GroupTable({
             </tr>
           )}
           <tr>
-            <th colSpan={span} style={{ ...head, background: "#5bc4ee", fontSize: 12 }}>
-              {group.title || defaultGroupName(group.primary, group.secondary)}
-            </th>
-          </tr>
-          <tr>
-            <th style={head}>{chart.sku_label}</th>
-            {hasDiameter && <th style={head}>{chart.diameter_label}</th>}
+            <th scope="col" style={head}>{chart.sku_label}</th>
+            {hasDiameter && <th scope="col" style={head}>{chart.diameter_label}</th>}
             {group.columns.map((c) => (
-              <th key={c} style={head}>
+              <th key={c} scope="col" style={head}>
                 {formatHeader(c, chart.header_case)}
               </th>
             ))}
@@ -404,11 +400,11 @@ function GroupTable({
         <tbody>
           {group.rows.map((r) => (
             <tr key={r.sku + r.url}>
-              <td style={cell}>{r.sku || "—"}</td>
+              <th scope="row" style={{ ...cell, fontWeight: 400 }}>{r.sku || r.title}</th>
               {hasDiameter && <td style={cell}>{r.diameter}</td>}
               {r.values.map((v, i) => (
                 <td key={i} style={{ ...cell, textAlign: "right" }}>
-                  {v ? `${v}${chart.value_suffix}` : "—"}
+                  {v ? `${v}${chart.value_suffix}` : <NoData />}
                 </td>
               ))}
             </tr>
@@ -420,6 +416,6 @@ function GroupTable({
           …and {group.total_rows - group.rows.length} more rows
         </s-text>
       )}
-    </div>
+    </ScrollRegion>
   );
 }

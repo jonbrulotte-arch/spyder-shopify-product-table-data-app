@@ -2,7 +2,13 @@
   Renders one chart.
   Params: chart (config object), entries (array of "HEADER<delim>VALUE" strings),
           settings (block settings), index (1-based, for unique ids),
-          icons (array of icon objects from chart_manager.icons, or nil to hide icons)
+          icons (array of icon objects from chart_manager.icons, or nil to hide icons),
+          uid (unique id prefix, for aria-labelledby)
+
+  Accessibility: each table is named by the visible heading (aria-labelledby)
+  or a visually hidden caption; scroll wrappers are focusable named regions so
+  keyboard users can scroll; decorative icons are hidden from assistive tech;
+  empty values read as "No data" instead of "dash".
 
   Each entry is split on the FIRST occurrence of chart.delimiter:
   text before it = header, text after it = value.
@@ -10,7 +16,7 @@
 
 {%- liquid
   assign delim = chart.delimiter | default: ': '
-  assign heading_tag = settings.heading_tag | default: 'h3'
+  assign heading_tag = settings.heading_tag | default: 'h2'
   assign suffix = chart.value_suffix | escape
   assign header_class = 'pdc__header'
   if chart.header_case == 'title'
@@ -24,6 +30,17 @@
   assign has_icons = false
   assign empty_icon_cell = '<td class="pdc__icon-cell" aria-hidden="true"></td>'
   assign icon_px = settings.icon_size | default: 40
+  assign title_id = uid | append: '-title'
+  assign table_name = chart.title | default: chart.name | escape
+  assign show_title = false
+  if settings.show_heading and chart.title != blank
+    assign show_title = true
+  endif
+  capture no_data
+    echo '<span aria-hidden="true">&mdash;</span><span class="pdc-visually-hidden">'
+    echo 'product_data_chart.no_data' | t
+    echo '</span>'
+  endcapture
 
   for entry in entries
     assign e = entry | strip
@@ -79,7 +96,7 @@
 
     assign value = raw_value | strip | escape
     if value == blank
-      assign value = '&mdash;'
+      assign value = no_data
     else
       assign value = value | append: suffix
     endif
@@ -108,15 +125,26 @@
   endunless
 -%}
 
+{%- capture region_attrs -%}
+  role="region" tabindex="0" {% if show_title %}aria-labelledby="{{ title_id }}"{% else %}aria-label="{{ table_name }}"{% endif %}
+{%- endcapture -%}
+{%- capture caption -%}
+  {%- unless show_title -%}<caption class="pdc-visually-hidden">{{ table_name }}</caption>{%- endunless -%}
+{%- endcapture -%}
+{%- capture labelled -%}
+  {%- if show_title %} aria-labelledby="{{ title_id }}"{% endif -%}
+{%- endcapture -%}
+
 {%- if header_cells != blank -%}
   <div class="pdc__chart pdc__chart--{{ chart.layout | default: 'horizontal' }}{% if has_icons %} pdc__chart--icons{% endif %}" data-chart="{{ chart.handle | escape }}">
     {%- if settings.show_heading and chart.title != blank -%}
-      <{{ heading_tag }} class="pdc__title">{{ chart.title | escape }}</{{ heading_tag }}>
+      <{{ heading_tag }} class="pdc__title" id="{{ title_id }}">{{ chart.title | escape }}</{{ heading_tag }}>
     {%- endif -%}
 
     {%- if chart.layout == 'vertical' -%}
-      <div class="pdc__scroll">
-        <table class="pdc__table pdc__table--vertical">
+      <div class="pdc__scroll" {{ region_attrs }}>
+        <table class="pdc__table pdc__table--vertical"{{ labelled }}>
+          {{- caption -}}
           {%- if chart.label_heading != blank or chart.value_heading != blank -%}
             <thead>
               <tr>
@@ -130,18 +158,20 @@
         </table>
       </div>
     {%- else -%}
-      <div class="pdc__scroll pdc__desktop">
-        <table class="pdc__table pdc__table--horizontal">
+      <div class="pdc__scroll pdc__desktop" {{ region_attrs }}>
+        <table class="pdc__table pdc__table--horizontal"{{ labelled }}>
+          {{- caption -}}
           <thead>
-            {%- if has_icons -%}<tr class="pdc__icon-row">{{ icon_cells }}</tr>{%- endif -%}
+            {%- if has_icons -%}<tr class="pdc__icon-row" aria-hidden="true">{{ icon_cells }}</tr>{%- endif -%}
             <tr>{{ header_cells }}</tr>
           </thead>
           <tbody><tr>{{ value_cells }}</tr></tbody>
         </table>
       </div>
       {%- comment -%} Stacked copy for small screens (shown only with "Stack" mobile layout). {%- endcomment -%}
-      <div class="pdc__scroll pdc__mobile">
-        <table class="pdc__table pdc__table--vertical">
+      <div class="pdc__scroll pdc__mobile" {{ region_attrs }}>
+        <table class="pdc__table pdc__table--vertical"{{ labelled }}>
+          {{- caption -}}
           <tbody>{{ stacked_rows }}</tbody>
         </table>
       </div>

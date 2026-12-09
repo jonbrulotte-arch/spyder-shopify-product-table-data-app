@@ -94,8 +94,10 @@ export default function Setup() {
           </s-list-item>
         </s-ordered-list>
         <s-paragraph>
-          The tables are built by the app and refresh automatically within
-          about 15 minutes of a product change. Use{" "}
+          The block also shows a &quot;Download all tables (PDF)&quot; link
+          when the chart&apos;s PDF option is on (set the cover logo and title
+          on the chart page). The tables and PDF are built by the app and
+          refresh automatically within about 15 minutes of a product change. Use{" "}
           <s-text type="strong">Rebuild now</s-text> on the chart to update
           immediately. The block&apos;s &quot;Only show these groups&quot;
           setting lets one page show, say, just Bi-Metal.

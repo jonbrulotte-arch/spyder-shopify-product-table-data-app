@@ -47,7 +47,11 @@ import {
 } from "../lib/grouped.server";
 import { trimForPreview, type BuildReport, type GroupedPreview } from "../lib/grouped";
 import { GroupedChartSettings, GroupedPreviewPanel } from "../components/GroupedChart";
+import { NoData, ScrollRegion } from "../components/a11y";
 import { BuildReportSection } from "../components/BuildReport";
+import { PdfSettings } from "../components/PdfSettings";
+import { loadBranding, loadShopName } from "../lib/branding.server";
+import { EMPTY_BRANDING } from "../lib/branding";
 
 const SAMPLE_ENTRIES = [
   "CERAMIC TILE: 175",
@@ -80,7 +84,19 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const [savedData, report] = isGrouped
     ? await Promise.all([loadGroupedData(admin, chart.id), loadGroupedReport(admin, chart.id)])
     : [null, null];
-  return { chart, definitions, icons: iconStore.icons, built: trimForPreview(savedData), report };
+  const [{ branding }, shopName] =
+    chart.type === "grouped"
+      ? await Promise.all([loadBranding(admin), loadShopName(admin)])
+      : [{ branding: EMPTY_BRANDING }, ""];
+  return {
+    chart,
+    definitions,
+    icons: iconStore.icons,
+    built: trimForPreview(savedData),
+    report,
+    branding,
+    shopName,
+  };
 };
 
 type ActionResult =
@@ -210,6 +226,8 @@ function ChartEditor({
   icons,
   built: initialBuilt,
   report: initialReport,
+  branding,
+  shopName,
 }: ReturnType<typeof useLoaderData<typeof loader>>) {
   const isNew = !initial.id;
   const shopify = useAppBridge();
@@ -567,6 +585,18 @@ function ChartEditor({
         </s-stack>
       </s-section>
 
+      {grouped && (
+        <PdfSettings
+          chart={chart}
+          setChart={setChart}
+          branding={branding}
+          shopName={shopName}
+          pdf={latestBuilt?.pdf}
+          pdfError={latestReport?.pdf_error}
+          isNew={isNew}
+        />
+      )}
+
       {grouped && !isNew && (
         <BuildReportSection chart={initial} report={latestReport} />
       )}
@@ -689,7 +719,7 @@ function ChartPreview({
   };
   const head: React.CSSProperties = { ...cell, background: "#f1f2f4", fontWeight: 600 };
   const hdr = (h: string) => formatHeader(h, chart.header_case);
-  const v = (x: string) => (x ? `${x}${chart.value_suffix}` : "—");
+  const v = (x: string) => (x ? `${x}${chart.value_suffix}` : <NoData />);
   const iconUrls = rows.map((r) => findIcon(r.header, icons)?.url ?? "");
   const hasIcons = iconUrls.some(Boolean);
   const iconCell: React.CSSProperties = { padding: "0 4px 4px", textAlign: "center", verticalAlign: "bottom" };
@@ -697,15 +727,15 @@ function ChartPreview({
     url ? <img src={url} alt="" style={{ width: size, height: size, objectFit: "contain" }} /> : null;
 
   return (
-    <div style={{ overflowX: "auto" }}>
-      {chart.title && (
-        <div style={{ fontWeight: 600, marginBottom: 6 }}>{chart.title}</div>
-      )}
+    <ScrollRegion label={chart.title || chart.name || "Chart preview"}>
       <table style={{ borderCollapse: "collapse", width: "100%" }}>
+        <caption style={{ fontWeight: 600, marginBottom: 6, textAlign: "left", captionSide: "top" }}>
+          {chart.title || chart.name || "Chart preview"}
+        </caption>
         {chart.layout === "horizontal" ? (
           <tbody>
             {hasIcons && (
-              <tr>
+              <tr aria-hidden="true">
                 {iconUrls.map((url, i) => (
                   <td key={i} style={iconCell}>
                     {iconImg(url)}
@@ -715,7 +745,7 @@ function ChartPreview({
             )}
             <tr>
               {rows.map((r, i) => (
-                <th key={i} style={head}>
+                <th key={i} scope="col" style={head}>
                   {hdr(r.header)}
                 </th>
               ))}
@@ -733,9 +763,9 @@ function ChartPreview({
             {(chart.label_heading || chart.value_heading) && (
               <thead>
                 <tr>
-                  {hasIcons && <td style={iconCell} />}
-                  <th style={head}>{chart.label_heading}</th>
-                  <th style={head}>{chart.value_heading}</th>
+                  {hasIcons && <td style={iconCell} aria-hidden="true" />}
+                  <th scope="col" style={head}>{chart.label_heading}</th>
+                  <th scope="col" style={head}>{chart.value_heading}</th>
                 </tr>
               </thead>
             )}
@@ -743,11 +773,11 @@ function ChartPreview({
               {rows.map((r, i) => (
                 <tr key={i}>
                   {hasIcons && (
-                    <td style={{ ...iconCell, verticalAlign: "middle", padding: "2px 6px 2px 0" }}>
+                    <td aria-hidden="true" style={{ ...iconCell, verticalAlign: "middle", padding: "2px 6px 2px 0" }}>
                       {iconImg(iconUrls[i], 22)}
                     </td>
                   )}
-                  <th style={{ ...head, textAlign: "left" }}>{hdr(r.header)}</th>
+                  <th scope="row" style={{ ...head, textAlign: "left" }}>{hdr(r.header)}</th>
                   <td style={cell}>{v(r.value)}</td>
                 </tr>
               ))}
@@ -760,7 +790,7 @@ function ChartPreview({
           {chart.footnote}
         </div>
       )}
-    </div>
+    </ScrollRegion>
   );
 }
 

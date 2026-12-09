@@ -89,6 +89,13 @@ export interface ChartConfig {
   number_format: NumberFormat;
   /** Custom table names, matched to a group by its primary + secondary values. */
   group_names: GroupName[];
+  /** Build a downloadable PDF of all tables (cover + tables) on each rebuild. */
+  pdf_enabled: boolean;
+  /** PDF cover title; blank = storefront heading, else chart name. */
+  pdf_title: string;
+  pdf_subtitle: string;
+  /** Title-bar color in the PDF (text color is picked for contrast). */
+  pdf_accent: string;
 }
 
 export interface GroupName {
@@ -110,6 +117,10 @@ export function customGroupName(
   const k = groupKey(primary, secondary);
   return chart.group_names.find((g) => groupKey(g.primary, g.secondary) === k)?.title ?? "";
 }
+
+/** Title used on the PDF cover and as the PDF's document title. */
+export const pdfTitle = (c: Pick<ChartConfig, "pdf_title" | "title" | "name">) =>
+  c.pdf_title || c.title || c.name || "Chart";
 
 export interface ChartStore {
   version: 1;
@@ -155,6 +166,10 @@ export function newChart(): ChartConfig {
     group_order: [],
     number_format: "thousands",
     group_names: [],
+    pdf_enabled: true,
+    pdf_title: "",
+    pdf_subtitle: "",
+    pdf_accent: "#5bc4ee",
   };
 }
 
@@ -295,6 +310,12 @@ export function normalizeChart(input: Partial<ChartConfig>): ChartConfig {
     group_order: cleanList(input.group_order),
     number_format: pick("number_format", ["as_is", "thousands"]),
     group_names: cleanGroupNames(input.group_names),
+    pdf_enabled: input.pdf_enabled === undefined ? base.pdf_enabled : Boolean(input.pdf_enabled),
+    pdf_title: String(input.pdf_title ?? "").trim(),
+    pdf_subtitle: String(input.pdf_subtitle ?? "").trim(),
+    pdf_accent: /^#[0-9a-f]{6}$/i.test(String(input.pdf_accent ?? ""))
+      ? String(input.pdf_accent).toLowerCase()
+      : base.pdf_accent,
   };
 }
 

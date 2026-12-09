@@ -13,6 +13,7 @@ import {
   type ProductIssue,
 } from "../lib/grouped";
 import type { ProductCheck } from "../lib/grouped.server";
+import { SrOnly } from "./a11y";
 
 const val = (e: Event) => (e.currentTarget as HTMLInputElement).value;
 const PAGE = 50;
@@ -293,8 +294,11 @@ function Step({ ok, warn, children }: { ok: boolean; warn?: boolean; children: R
   const color = ok ? "#1a7f37" : warn ? "#9a6700" : "#c62828";
   return (
     <s-stack direction="inline" gap="small-200">
-      <span style={{ color, fontWeight: 700, width: 14, display: "inline-block" }}>{icon}</span>
-      <s-text>{children}</s-text>
+      <span aria-hidden="true" style={{ color, fontWeight: 700, width: 14, display: "inline-block" }}>{icon}</span>
+      <s-text>
+        <SrOnly>{ok ? "Pass: " : warn ? "Warning: " : "Fail: "}</SrOnly>
+        {children}
+      </s-text>
     </s-stack>
   );
 }

@@ -82,7 +82,8 @@
 
       assign rendered = rendered | plus: 1
     -%}
-    {%- render 'pdc-chart', chart: chart, entries: entries, settings: block.settings, index: rendered, icons: icon_list -%}
+    {%- assign uid = 'pdc-' | append: block.id | append: '-' | append: rendered -%}
+        {%- render 'pdc-chart', chart: chart, entries: entries, settings: block.settings, index: rendered, icons: icon_list, uid: uid -%}
   {%- endfor -%}
 {%- endcapture -%}
 
@@ -229,14 +230,14 @@
       "type": "select",
       "id": "heading_tag",
       "label": "Heading HTML tag",
-      "info": "For SEO and accessibility only. Size is set above.",
+      "info": "Pick the level after the page's own headings so the outline has no gaps (usually H2 on product pages). Size is set above.",
       "options": [
         { "value": "h2", "label": "H2" },
         { "value": "h3", "label": "H3" },
         { "value": "h4", "label": "H4" },
         { "value": "p", "label": "Paragraph" }
       ],
-      "default": "h3"
+      "default": "h2"
     },
     {
       "type": "header",
@@ -338,6 +339,10 @@
     {
       "type": "header",
       "content": "Colors"
+    },
+    {
+      "type": "paragraph",
+      "content": "For accessibility, keep text at a contrast ratio of at least 4.5:1 with its background. The defaults meet this."
     },
     {
       "type": "color",

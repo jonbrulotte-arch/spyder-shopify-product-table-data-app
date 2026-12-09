@@ -105,6 +105,51 @@ Grouped-chart settings: primary/secondary/diameter metafields, SKU and Diameter
 column labels, column order and group order (one per line; unlisted ones follow
 in first-seen / alphabetical order), and number format (`4200` → `4,200`).
 
+### PDF download (grouped charts)
+
+Each rebuild also renders a PDF of the chart (**PDF download** section of the
+chart page; on by default): a cover with the store logo, title, optional
+subtitle and date, then every table on landscape Letter pages, with header rows
+repeated across page breaks. It's uploaded to Shopify Files and replaced in
+place on later rebuilds, so its URL normally stays the same. The Grouped Data
+Chart block shows a "Download all tables (PDF, 89 KB)" link (text, position and
+style are block settings).
+
+- The cover logo is store-wide (`chart_manager.branding`): upload it once on
+  any grouped chart, with alt text. PNG/JPG/WebP/GIF; Shopify converts it to PNG
+  for the PDF. (The Admin API doesn't expose the theme's logo without the
+  `read_themes` scope, so the logo is uploaded here instead.)
+- Rendering: `app/lib/pdf/grouped-pdf.ts` (pdf-lib + fontkit, Inter font
+  embedded, OFL license in `app/lib/pdf/fonts/`). Needs the Workers **Paid**
+  plan: rendering takes ~100 ms of CPU, beyond the free plan's 10 ms.
+- A failed PDF never blocks the tables; the previous PDF is kept and the error
+  shows on the chart page.
+
+## Accessibility
+
+Target: WCAG 2.1/2.2 AA for the storefront and admin, PDF/UA-1 for the PDF.
+
+- **PDF** (`app/lib/pdf/tagged.ts`): fully tagged — Document › H1 cover title,
+  Figure logo with alt text, H2 per table, Table › THead/TBody › TR › TH
+  (Scope Column/Row) / TD; empty cells read "No data"; fills, rules, repeated
+  headers, "(continued)" labels and page numbers are artifacts; document title
+  shown in the title bar, language set, fonts embedded with Unicode maps, XMP
+  with the PDF/UA identifier, bookmarks per table, tab order follows structure.
+  Title-bar text is black or white, whichever contrasts more (always ≥ 4.58:1).
+- **Storefront blocks**: tables named by a visually hidden caption or the
+  visible heading; the colored group banner is decoration (hidden from screen
+  readers) so cells aren't announced with it; sideways-scrolling tables are
+  focusable, named regions with a visible focus ring; icons are decorative;
+  empty cells read "No data"; the PDF link names its type and size; group
+  headings follow the chart heading level. Colors are merchant settings, so
+  the blocks remind merchants to keep 4.5:1.
+- **Admin**: Polaris components; hand-built previews use captions, scoped
+  headers and focusable scroll regions.
+
+Checked with axe-core (WCAG 2.2 AA + best practice, desktop and mobile widths)
+and a PDF/UA structure check. Before going live, also run the PDF through PAC
+(free, pdfua.foundation) or veraPDF, and test with a screen reader.
+
 ## Project layout
 
 ```
@@ -115,6 +160,11 @@ app/lib/icons.ts               icon model + header matching (shared, unit-tested
 app/lib/icons.server.ts        icon storage + Shopify Files upload
 app/routes/app.icons.*.tsx     icon list / editor
 app/lib/grouped.ts             grouped chart builder (shared, unit-tested)
+app/lib/pdf/                   tagged PDF renderer (grouped-pdf.ts, tagged.ts, colors.ts, fonts/)
+app/lib/pdf.server.ts          render + publish a chart's PDF to Shopify Files
+app/lib/files.server.ts        Shopify Files upload / replace / delete
+app/lib/branding*.ts           store-wide PDF logo
+app/routes/app.branding.tsx    logo upload endpoint
 app/lib/grouped.server.ts      fetch products + save built tables
 app/lib/rebuild.server.ts      cron: rebuild shops flagged by product webhooks
 app/components/GroupedChart.tsx grouped chart settings + preview

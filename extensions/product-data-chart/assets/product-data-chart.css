@@ -205,8 +205,7 @@
 /* ---------- Footnote / editor hint ---------- */
 .pdc .pdc__footnote {
   margin: 0.5em 0 0;
-  font-size: max(11px, calc(var(--pdc-value-size, 15px) * 0.85));
-  opacity: 0.75;
+  font-size: max(12px, calc(var(--pdc-value-size, 15px) * 0.85));
 }
 
 .pdc .pdc__editor-hint {
@@ -263,7 +262,7 @@
   line-height: 1.25;
 }
 
-.pdc .pdc__table th.pdc-group__banner {
+.pdc .pdc__table .pdc-group__banner {
   background: var(--pdc-banner-bg, #5bc4ee);
   color: var(--pdc-banner-text, #1f1f1f);
   font-size: var(--pdc-banner-size, 16px);
@@ -309,4 +308,51 @@
   position: sticky;
   left: 0;
   z-index: 1;
+}
+
+/* ---------- Accessibility ---------- */
+/* Text for screen readers only (table captions, "No data"). */
+.pdc .pdc-visually-hidden {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  clip: rect(0 0 0 0) !important;
+  clip-path: inset(50%) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+/* Scrollable tables are focusable so keyboard users can scroll them. */
+.pdc .pdc__scroll:focus-visible,
+.pdc a:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+/* ---------- PDF download link ---------- */
+.pdc .pdc-grouped__download {
+  margin: 0 0 1em;
+  font-size: max(14px, var(--pdc-value-size, 14px));
+}
+.pdc .pdc-grouped__inner > .pdc-group + .pdc-grouped__download,
+.pdc .pdc__footnote + .pdc-grouped__download {
+  margin: 1em 0 0;
+}
+.pdc .pdc-grouped__download-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+}
+.pdc .pdc-grouped__download-link:not(.button) {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.pdc .pdc-grouped__download-icon {
+  flex: none;
+  width: 1em;
+  height: 1em;
 }

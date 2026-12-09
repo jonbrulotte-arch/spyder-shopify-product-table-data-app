@@ -8,6 +8,12 @@
 
   Liquid can't search products, so all grouping/sorting happens in the app;
   this block only formats. Header→icon matching mirrors app/lib/icons.ts.
+
+  Accessibility (WCAG 2.1 AA): each table is named by a visually hidden
+  <caption> (or the group heading); the colored banner row is decoration and
+  hidden from assistive tech, so cells aren't announced with it; scroll
+  wrappers are focusable named regions; icons are decorative; empty cells read
+  "No data"; the PDF link states its file type and size.
 {%- endcomment -%}
 
 {%- liquid
@@ -51,6 +57,26 @@
   endif
   assign icon_px = block.settings.icon_size | default: 40
   assign heading_tag = block.settings.heading_tag | default: 'h2'
+  # Group headings sit one level below the chart heading.
+  case heading_tag
+    when 'h1'
+      assign group_tag = 'h2'
+    when 'h3'
+      assign group_tag = 'h4'
+    else
+      assign group_tag = 'h3'
+  endcase
+  unless block.settings.show_heading and chart.title != blank
+    assign group_tag = heading_tag
+    if group_tag == 'p'
+      assign group_tag = 'h2'
+    endif
+  endunless
+  capture no_data
+    echo '<span aria-hidden="true">&mdash;</span><span class="pdc-visually-hidden">'
+    echo 'product_data_chart.no_data' | t
+    echo '</span>'
+  endcapture
   assign rendered = 0
 -%}
 
@@ -127,22 +153,26 @@
         endif
       endfor
     -%}
+    {%- assign gid = 'pdc-' | append: block.id | append: '-g' | append: forloop.index -%}
     <div class="pdc-group" data-group="{{ group.primary | escape }}">
       {%- if block.settings.group_title_style == 'heading' -%}
-        <h3 class="pdc-group__heading">{{ group_title | escape }}</h3>
+        <{{ group_tag }} class="pdc-group__heading" id="{{ gid }}">{{ group_title | escape }}</{{ group_tag }}>
       {%- endif -%}
-      <div class="pdc__scroll">
-        <table class="pdc__table pdc__table--grid{% if block.settings.sticky_sku %} pdc__table--sticky{% endif %}">
+      <div class="pdc__scroll" role="region" tabindex="0" aria-labelledby="{{ gid }}">
+        <table class="pdc__table pdc__table--grid{% if block.settings.sticky_sku %} pdc__table--sticky{% endif %}"{% if block.settings.group_title_style == 'heading' %} aria-labelledby="{{ gid }}"{% endif %}>
+          {%- unless block.settings.group_title_style == 'heading' -%}
+            <caption class="pdc-visually-hidden" id="{{ gid }}">{{ group_title | escape }}</caption>
+          {%- endunless -%}
           <thead>
             {%- if has_icons -%}
-              <tr class="pdc__icon-row">
+              <tr class="pdc__icon-row" aria-hidden="true">
                 <td class="pdc__icon-cell" aria-hidden="true"></td>
                 {%- if has_diameter -%}<td class="pdc__icon-cell" aria-hidden="true"></td>{%- endif -%}
                 {{- icon_cells -}}
               </tr>
             {%- endif -%}
             {%- if block.settings.group_title_style == 'banner' -%}
-              <tr><th colspan="{{ span }}" scope="colgroup" class="pdc-group__banner">{{ group_title | escape }}</th></tr>
+              <tr class="pdc-group__banner-row" aria-hidden="true"><td colspan="{{ span }}" class="pdc-group__banner">{{ group_title | escape }}</td></tr>
             {%- endif -%}
             <tr>
               <th scope="col" class="pdc__header pdc-grid__lead">{{ chart.sku_label | escape }}</th>
@@ -178,7 +208,7 @@
                 {%- endif -%}
                 {%- for value in row.values -%}
                   <td class="pdc__value pdc-grid__num">
-                    {%- if value == blank -%}&mdash;{%- else -%}{{ value | escape }}{{ suffix }}{%- endif -%}
+                    {%- if value == blank -%}{{ no_data }}{%- else -%}{{ value | escape }}{{ suffix }}{%- endif -%}
                   </td>
                 {%- endfor -%}
               </tr>
@@ -188,6 +218,33 @@
       </div>
     </div>
   {%- endfor -%}
+{%- endcapture -%}
+
+{%- capture pdf_link -%}
+  {%- if block.settings.show_pdf_link and chart.pdf_enabled != false and data.pdf.url != blank -%}
+    {%- liquid
+      if data.pdf.size >= 1048576
+        assign pdf_size = data.pdf.size | divided_by: 104857.6 | round | divided_by: 10.0 | append: ' MB'
+      else
+        assign pdf_size = data.pdf.size | divided_by: 1024 | floor | at_least: 1 | append: ' KB'
+      endif
+      assign link_text = block.settings.pdf_link_text | strip
+      if link_text == blank
+        assign link_text = 'product_data_chart.pdf_link_default' | t
+      endif
+    -%}
+    <p class="pdc-grouped__download">
+      <a
+        class="pdc-grouped__download-link{% if block.settings.pdf_link_style == 'button' %} button{% endif %}"
+        href="{{ data.pdf.url | escape }}"
+        type="application/pdf"
+      >
+        <svg class="pdc-grouped__download-icon" aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M7 1h2v7.6l2.3-2.3 1.4 1.4L8 12.4 3.3 7.7l1.4-1.4L7 8.6V1zM2 13h12v2H2z"/></svg>
+        <span>{{ link_text | escape }}</span>
+        <span class="pdc-grouped__download-meta">(PDF, {{ pdf_size }})</span>
+      </a>
+    </p>
+  {%- endif -%}
 {%- endcapture -%}
 
 {%- if rendered > 0 or request.design_mode -%}
@@ -225,10 +282,12 @@
     {%- if block.settings.show_heading and chart.title != blank -%}
       <{{ heading_tag }} class="pdc__title pdc-grouped__title">{{ chart.title | escape }}</{{ heading_tag }}>
     {%- endif -%}
+    {%- if block.settings.pdf_link_position == 'top' -%}{{ pdf_link }}{%- endif -%}
     {{ groups_html }}
     {%- if chart.footnote != blank -%}
       <p class="pdc__footnote">{{ chart.footnote | escape | newline_to_br }}</p>
     {%- endif -%}
+    {%- if block.settings.pdf_link_position == 'bottom' -%}{{ pdf_link }}{%- endif -%}
   </div>
   {%- else -%}
     <p class="pdc__editor-hint">
@@ -487,6 +546,10 @@
       "content": "Colors"
     },
     {
+      "type": "paragraph",
+      "content": "For accessibility, keep text at a contrast ratio of at least 4.5:1 with its background. The defaults meet this."
+    },
+    {
       "type": "color",
       "id": "header_bg",
       "label": "Header background",
@@ -527,6 +590,44 @@
       "id": "border_color",
       "label": "Borders",
       "default": "#d4d4d4"
+    },
+    {
+      "type": "header",
+      "content": "PDF download"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_pdf_link",
+      "label": "Show a link to download all tables as a PDF",
+      "info": "The PDF (cover with your logo, then every table) is built by the app. Turn it on in the chart's PDF settings.",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "pdf_link_text",
+      "label": "Link text",
+      "info": "\"(PDF, size)\" is added automatically so visitors know what they'll get.",
+      "default": "Download all tables"
+    },
+    {
+      "type": "select",
+      "id": "pdf_link_position",
+      "label": "Link position",
+      "options": [
+        { "value": "top", "label": "Above the tables" },
+        { "value": "bottom", "label": "Below the tables" }
+      ],
+      "default": "top"
+    },
+    {
+      "type": "select",
+      "id": "pdf_link_style",
+      "label": "Link style",
+      "options": [
+        { "value": "link", "label": "Text link" },
+        { "value": "button", "label": "Theme button" }
+      ],
+      "default": "link"
     },
     {
       "type": "header",

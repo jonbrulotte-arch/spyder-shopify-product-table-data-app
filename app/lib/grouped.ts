@@ -62,8 +62,19 @@ export interface GroupedTable {
   rows: GroupedRow[];
 }
 
+/** The downloadable PDF of a grouped chart, in Shopify Files. */
+export interface GroupedPdf {
+  url: string;
+  file_id: string;
+  /** Bytes. */
+  size: number;
+  built_at: string;
+}
+
 export interface GroupedData {
   version: 1;
+  /** Set when the chart's PDF option is on and the PDF was published. */
+  pdf?: GroupedPdf;
   chart_id: string;
   built_at: string;
   product_count: number;
@@ -126,6 +137,8 @@ export interface BuildReport {
   /** Included, but with gaps (no SKU, diameter…). */
   warned: number;
   counts: Partial<Record<IssueCode, number>>;
+  /** Why the PDF couldn't be updated (the previous one is kept). */
+  pdf_error?: string;
   /** Skipped products first; capped at MAX_REPORT_ISSUES. */
   issues: ProductIssue[];
   truncated: boolean;
@@ -211,6 +224,14 @@ export function diagnoseProduct(chart: ChartConfig, p: SourceProduct): Diagnosis
   const skipped = problems.some((x) => SKIP_CODES.includes(x.code));
   return { tagMatch, entries, primary, secondary, diameter, problems, skipped };
 }
+
+/** "Bi-Metal — Metal and Wood": a table's default name. */
+export const defaultGroupName = (primary: string, secondary: string) =>
+  secondary ? `${primary} — ${secondary}` : primary;
+
+/** The name a table is shown with: its custom name, else the default. */
+export const groupDisplayName = (g: Pick<GroupedTable, "primary" | "secondary" | "title">) =>
+  g.title || defaultGroupName(g.primary, g.secondary);
 
 /** Human-readable text of a metafield value (lists joined, references by display name). */
 export function metafieldText(mf: MetafieldValue | null | undefined): string {
