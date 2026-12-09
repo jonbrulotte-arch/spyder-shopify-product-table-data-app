@@ -9,6 +9,8 @@
  * renders it. Pure functions: no Shopify calls here.
  */
 import {
+  customGroupName,
+  groupKey,
   matchesTags,
   metafieldEntries,
   parseEntries,
@@ -53,6 +55,8 @@ export interface GroupedRow {
 export interface GroupedTable {
   primary: string;
   secondary: string;
+  /** Custom name from the chart's group_names ("" = use primary — secondary). */
+  title: string;
   /** Raw header text (e.g. "SOFTWOOD"); case formatting happens in the theme. */
   columns: string[];
   rows: GroupedRow[];
@@ -328,7 +332,7 @@ export function buildGrouped(
       }
     }
 
-    const gKey = `${lower(primary)}\u0000${lower(secondary)}`;
+    const gKey = groupKey(primary, secondary);
     let g = groups.get(gKey);
     if (!g) {
       g = { primary, secondary, columnKeys: new Set(), rows: [] };
@@ -370,7 +374,13 @@ export function buildGrouped(
         url: r.url,
         values: columns.map((c) => r.values.get(lower(c)) ?? ""),
       }));
-    return { primary: g.primary, secondary: g.secondary, columns, rows };
+    return {
+      primary: g.primary,
+      secondary: g.secondary,
+      title: customGroupName(chart, g.primary, g.secondary),
+      columns,
+      rows,
+    };
   });
 
   tables.sort(

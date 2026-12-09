@@ -87,6 +87,12 @@ the shop's grouped charts. Tag rule "equals" filters in the Admin search query
 (fast); "contains" reads every active product. Large catalogs need the Workers
 Paid plan (CPU time and subrequest limits).
 
+**Table names.** After a build, the chart page lists every table it found
+(e.g. "Tungsten Carbide — Deep Cut, Wood / Masonry / Plastics") with a field to
+rename it. Names are saved in the chart (`group_names`), matched to the
+primary + secondary values (case-insensitive), so they survive rebuilds; names
+for tables that disappear are kept until removed.
+
 **Build report.** Each build also saves `chart_manager.grouped_<id>_report`
 (admin only; the storefront never reads it). The chart page lists every
 tag-matched product that was left out (no RPM data, values without the

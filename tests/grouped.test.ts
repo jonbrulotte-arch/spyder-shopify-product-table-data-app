@@ -178,3 +178,24 @@ test("diagnosis keeps every problem for the product checker", () => {
   assert.equal(d.skipped, true);
   assert.deepEqual(d.problems.map((x) => x.code), ["no_primary", "no_diameter"]);
 });
+
+test("custom table names match group values (any case) and survive rebuilds", () => {
+  const named = normalizeChart({
+    ...chart,
+    group_names: [
+      { primary: "tungsten carbide ", secondary: "DEEP CUT, WOOD / MASONRY / PLASTICS", title: " Deep Cut Carbide " },
+      { primary: "Bi-Metal", secondary: "Metal and Wood", title: "" }, // blank = default, dropped
+      { primary: "Gone", secondary: "", title: "Old name" }, // kept for when it comes back
+    ],
+  });
+  assert.equal(named.group_names.length, 2);
+  const products = [
+    product({ sku: "600825", primary: mf("Tungsten Carbide"), secondary: mf("Deep Cut, Wood / Masonry / Plastics") }),
+    product({ sku: "600066CF" }),
+  ];
+  for (let build = 0; build < 2; build++) {
+    const data = buildGroupedData(named, products);
+    const titles = Object.fromEntries(data.groups.map((g) => [g.primary, g.title]));
+    assert.deepEqual(titles, { "Bi-Metal": "", "Tungsten Carbide": "Deep Cut Carbide" });
+  }
+});

@@ -82,9 +82,14 @@
       endif
       assign span = group.columns.size | plus: lead_cols
 
-      assign group_title = group.primary
-      if block.settings.show_secondary and group.secondary != blank
-        assign group_title = group_title | append: ' — ' | append: group.secondary
+      # A name set in the app (Table names) wins over primary — secondary.
+      if group.title != blank
+        assign group_title = group.title
+      else
+        assign group_title = group.primary
+        if block.settings.show_secondary and group.secondary != blank
+          assign group_title = group_title | append: ' — ' | append: group.secondary
+        endif
       endif
 
       # ---- icon row (one cell per column; SKU/Diameter cells stay empty) ----
@@ -380,7 +385,7 @@
       "type": "checkbox",
       "id": "show_secondary",
       "label": "Include secondary group in title",
-      "info": "e.g. \"Bi-Metal — Metal and Wood\" instead of \"Bi-Metal\".",
+      "info": "e.g. \"Bi-Metal — Metal and Wood\" instead of \"Bi-Metal\". Tables renamed in the app always use their new name.",
       "default": true
     },
     {

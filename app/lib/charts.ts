@@ -87,6 +87,28 @@ export interface ChartConfig {
   /** Optional preferred order of primary group values; others follow alphabetically. */
   group_order: string[];
   number_format: NumberFormat;
+  /** Custom table names, matched to a group by its primary + secondary values. */
+  group_names: GroupName[];
+}
+
+export interface GroupName {
+  primary: string;
+  secondary: string;
+  title: string;
+}
+
+/** Case/space-insensitive identity of a group (primary + secondary). */
+export const groupKey = (primary: string, secondary: string) =>
+  `${primary.trim().toLowerCase()}\u0000${secondary.trim().toLowerCase()}`;
+
+/** Custom name for a group, or "" when it has none. */
+export function customGroupName(
+  chart: Pick<ChartConfig, "group_names">,
+  primary: string,
+  secondary: string,
+): string {
+  const k = groupKey(primary, secondary);
+  return chart.group_names.find((g) => groupKey(g.primary, g.secondary) === k)?.title ?? "";
 }
 
 export interface ChartStore {
@@ -132,6 +154,7 @@ export function newChart(): ChartConfig {
     column_order: [],
     group_order: [],
     number_format: "thousands",
+    group_names: [],
   };
 }
 
@@ -271,7 +294,26 @@ export function normalizeChart(input: Partial<ChartConfig>): ChartConfig {
     column_order: cleanList(input.column_order),
     group_order: cleanList(input.group_order),
     number_format: pick("number_format", ["as_is", "thousands"]),
+    group_names: cleanGroupNames(input.group_names),
   };
+}
+
+function cleanGroupNames(v: unknown): GroupName[] {
+  if (!Array.isArray(v)) return [];
+  const seen = new Set<string>();
+  const out: GroupName[] = [];
+  for (const item of v) {
+    if (!item || typeof item !== "object") continue;
+    const g = item as Record<string, unknown>;
+    const primary = String(g.primary ?? "").trim();
+    const secondary = String(g.secondary ?? "").trim();
+    const title = String(g.title ?? "").trim();
+    const k = groupKey(primary, secondary);
+    if (!primary || !title || seen.has(k)) continue;
+    seen.add(k);
+    out.push({ primary, secondary, title });
+  }
+  return out;
 }
 
 function cleanList(v: unknown): string[] {

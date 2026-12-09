@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   formatHeader,
+  groupKey,
   LABEL_METAFIELD_TYPES,
   type ChartConfig,
   type ValidationErrors,
@@ -89,11 +90,14 @@ export function GroupedChartSettings({
   setChart,
   errors,
   definitions,
+  builtGroups,
 }: {
   chart: ChartConfig;
   setChart: (fn: (c: ChartConfig) => ChartConfig) => void;
   errors: ValidationErrors;
   definitions: Definition[];
+  /** Tables from the last build, to name. */
+  builtGroups?: { primary: string; secondary: string; total_rows?: number; rows: unknown[] }[];
 }) {
   // Keep raw text while typing so blank lines don't vanish mid-edit.
   const [columnText, setColumnText] = useState(chart.column_order.join("\n"));
@@ -143,6 +147,8 @@ export function GroupedChartSettings({
           />
         </s-stack>
       </s-section>
+
+      <TableNames chart={chart} setChart={setChart} groups={builtGroups ?? []} />
 
       <s-section heading="Columns">
         <s-stack direction="block" gap="base">
@@ -199,6 +205,96 @@ export function GroupedChartSettings({
         </s-stack>
       </s-section>
     </>
+  );
+}
+
+/** "Bi-Metal — Metal and Wood": the name a table gets when it isn't renamed. */
+export const defaultGroupName = (primary: string, secondary: string) =>
+  secondary ? `${primary} — ${secondary}` : primary;
+
+/** Rename the tables found by the last build; names are kept by group values. */
+function TableNames({
+  chart,
+  setChart,
+  groups,
+}: {
+  chart: ChartConfig;
+  setChart: (fn: (c: ChartConfig) => ChartConfig) => void;
+  groups: { primary: string; secondary: string; total_rows?: number; rows: unknown[] }[];
+}) {
+  const nameOf = (primary: string, secondary: string) => {
+    const k = groupKey(primary, secondary);
+    return chart.group_names.find((g) => groupKey(g.primary, g.secondary) === k)?.title ?? "";
+  };
+  const setName = (primary: string, secondary: string, title: string) =>
+    setChart((c) => {
+      const k = groupKey(primary, secondary);
+      const exists = c.group_names.some((g) => groupKey(g.primary, g.secondary) === k);
+      const names = exists
+        ? c.group_names.map((g) => (groupKey(g.primary, g.secondary) === k ? { ...g, title } : g))
+        : [...c.group_names, { primary, secondary, title }];
+      return { ...c, group_names: names.filter((g) => g.title !== "") };
+    });
+
+  const found = new Set(groups.map((g) => groupKey(g.primary, g.secondary)));
+  const orphans = chart.group_names.filter((g) => !found.has(groupKey(g.primary, g.secondary)));
+
+  return (
+    <s-section heading="Table names">
+      <s-stack direction="block" gap="base">
+        <s-paragraph>
+          Each table is named after its group values unless you rename it
+          here. Names are matched to the group values, so they stay through
+          rebuilds. Leave a name blank to use the default. Save to apply.
+        </s-paragraph>
+        {groups.length === 0 && (
+          <s-text color="subdued">
+            Save or rebuild the chart to list its tables here.
+          </s-text>
+        )}
+        {groups.map((g) => {
+          const fallback = defaultGroupName(g.primary, g.secondary);
+          const count = g.total_rows ?? g.rows.length;
+          return (
+            <s-text-field
+              key={groupKey(g.primary, g.secondary)}
+              label={fallback}
+              details={`${count} ${count === 1 ? "product" : "products"}`}
+              placeholder={fallback}
+              value={nameOf(g.primary, g.secondary)}
+              onInput={(e) => setName(g.primary, g.secondary, val(e))}
+            />
+          );
+        })}
+        {orphans.length > 0 && (
+          <s-stack direction="block" gap="small-200">
+            <s-text type="strong">Names for tables not in the last build</s-text>
+            <s-text color="subdued">
+              Kept in case those products come back. Remove any you no longer need.
+            </s-text>
+            {orphans.map((g) => (
+              <s-stack
+                key={groupKey(g.primary, g.secondary)}
+                direction="inline"
+                gap="base"
+                alignItems="center"
+              >
+                <s-text>
+                  {defaultGroupName(g.primary, g.secondary)} → {g.title}
+                </s-text>
+                <s-button
+                  variant="tertiary"
+                  tone="critical"
+                  onClick={() => setName(g.primary, g.secondary, "")}
+                >
+                  Remove
+                </s-button>
+              </s-stack>
+            ))}
+          </s-stack>
+        )}
+      </s-stack>
+    </s-section>
   );
 }
 
@@ -292,8 +388,7 @@ function GroupTable({
           )}
           <tr>
             <th colSpan={span} style={{ ...head, background: "#5bc4ee", fontSize: 12 }}>
-              {group.primary}
-              {group.secondary && ` — ${group.secondary}`}
+              {group.title || defaultGroupName(group.primary, group.secondary)}
             </th>
           </tr>
           <tr>

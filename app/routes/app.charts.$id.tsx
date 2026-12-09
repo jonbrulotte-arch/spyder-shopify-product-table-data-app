@@ -463,6 +463,7 @@ function ChartEditor({
           setChart={setChart}
           errors={errors}
           definitions={definitions}
+          builtGroups={latestBuilt?.groups}
         />
       )}
 
