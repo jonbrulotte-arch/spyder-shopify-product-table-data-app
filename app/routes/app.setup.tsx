@@ -72,6 +72,36 @@ export default function Setup() {
         </s-paragraph>
       </s-section>
 
+      <s-section heading="Grouped charts: add the block to a page">
+        <s-paragraph>
+          Grouped charts list many products (one row per SKU, one table per
+          group), so they go on a regular page, not a product page.
+        </s-paragraph>
+        <s-ordered-list>
+          <s-list-item>
+            In the theme editor, open the template picker, choose{" "}
+            <s-text type="strong">Pages</s-text> and create a new template
+            (e.g. &quot;rpm-chart&quot;).
+          </s-list-item>
+          <s-list-item>
+            Click <s-text type="strong">Add block</s-text> (or Add section ▸
+            Apps) and pick <s-text type="strong">Grouped Data Chart</s-text>.
+            Enter the chart&apos;s handle and save.
+          </s-list-item>
+          <s-list-item>
+            In Online Store ▸ Pages, create a page and set its theme template
+            to the one you just made.
+          </s-list-item>
+        </s-ordered-list>
+        <s-paragraph>
+          The tables are built by the app and refresh automatically within
+          about 15 minutes of a product change. Use{" "}
+          <s-text type="strong">Rebuild now</s-text> on the chart to update
+          immediately. The block&apos;s &quot;Only show these groups&quot;
+          setting lets one page show, say, just Bi-Metal.
+        </s-paragraph>
+      </s-section>
+
       <s-section slot="aside" heading="Data format">
         <s-paragraph>
           Each value in the multi-value text metafield is one column:

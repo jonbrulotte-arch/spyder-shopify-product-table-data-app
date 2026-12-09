@@ -1,0 +1,584 @@
+{%- comment -%}
+  Grouped Data Chart — app block for pages.
+
+  Renders a grouped chart's tables, built by the app (app/lib/grouped.ts) and
+  saved to the app-installation metafield chart_manager.grouped_<chart id>:
+    { built_at, groups: [ { primary, secondary, columns: [...],
+                            rows: [ { sku, diameter, title, url, values: [...] } ] } ] }
+
+  Liquid can't search products, so all grouping/sorting happens in the app;
+  this block only formats. Header→icon matching mirrors app/lib/icons.ts.
+{%- endcomment -%}
+
+{%- liquid
+  assign wanted = block.settings.chart_handle | strip | downcase
+  assign chart = nil
+  for c in app.metafields.chart_manager.charts.value.charts
+    if c.type == 'grouped' and c.handle == wanted and c.enabled != false
+      assign chart = c
+      break
+    endif
+  endfor
+
+  assign data = nil
+  if chart
+    assign data_key = 'grouped_' | append: chart.id
+    assign data = app.metafields.chart_manager[data_key].value
+  endif
+
+  assign icon_list = nil
+  if block.settings.show_icons
+    assign icon_list = app.metafields.chart_manager.icons.value.icons
+  endif
+
+  assign filters = block.settings.primary_filter | downcase | split: ','
+  assign has_filter = false
+  for f in filters
+    assign f_clean = f | strip
+    if f_clean != blank
+      assign has_filter = true
+    endif
+  endfor
+
+  assign header_class = 'pdc__header'
+  if chart.header_case == 'title'
+    assign header_class = 'pdc__header pdc__header--title'
+  endif
+  assign suffix = chart.value_suffix | escape
+  assign has_diameter = false
+  if chart.diameter_key != blank
+    assign has_diameter = true
+  endif
+  assign icon_px = block.settings.icon_size | default: 40
+  assign heading_tag = block.settings.heading_tag | default: 'h2'
+  assign rendered = 0
+-%}
+
+{%- capture groups_html -%}
+  {%- for group in data.groups -%}
+    {%- liquid
+      if has_filter
+        assign primary_key = group.primary | strip | downcase
+        assign keep = false
+        for f in filters
+          assign f_clean = f | strip
+          if f_clean != blank and f_clean == primary_key
+            assign keep = true
+            break
+          endif
+        endfor
+        unless keep
+          continue
+        endunless
+      endif
+      if group.rows.size == 0
+        continue
+      endif
+      assign rendered = rendered | plus: 1
+
+      assign lead_cols = 1
+      if has_diameter
+        assign lead_cols = 2
+      endif
+      assign span = group.columns.size | plus: lead_cols
+
+      assign group_title = group.primary | escape
+      if block.settings.show_secondary and group.secondary != blank
+        assign secondary_title = group.secondary | escape
+        assign group_title = group_title | append: ' &mdash; ' | append: secondary_title
+      endif
+
+      # ---- icon row (one cell per column; SKU/Diameter cells stay empty) ----
+      assign icon_cells = ''
+      assign has_icons = false
+      for column in group.columns
+        assign icon_url = ''
+        if icon_list
+          assign column_key = column | strip | downcase
+          for icon in icon_list
+            for icon_header in icon.headers
+              assign icon_key = icon_header | strip | downcase
+              if icon_key == column_key and icon.url != blank
+                assign icon_url = icon.url
+                break
+              endif
+            endfor
+            if icon_url != blank
+              break
+            endif
+          endfor
+        endif
+        if icon_url != blank
+          assign has_icons = true
+          assign safe_url = icon_url | escape
+          capture icon_cells
+            echo icon_cells
+            echo '<td class="pdc__icon-cell" aria-hidden="true"><img class="pdc__icon" src="' | append: safe_url | append: '" alt="" loading="lazy" width="' | append: icon_px | append: '" height="' | append: icon_px | append: '"></td>'
+          endcapture
+        else
+          capture icon_cells
+            echo icon_cells
+            echo '<td class="pdc__icon-cell" aria-hidden="true"></td>'
+          endcapture
+        endif
+      endfor
+    -%}
+    <div class="pdc-group" data-group="{{ group.primary | escape }}">
+      {%- if block.settings.group_title_style == 'heading' -%}
+        <h3 class="pdc-group__heading">{{ group_title }}</h3>
+      {%- endif -%}
+      <div class="pdc__scroll">
+        <table class="pdc__table pdc__table--grid{% if block.settings.sticky_sku %} pdc__table--sticky{% endif %}">
+          <thead>
+            {%- if has_icons -%}
+              <tr class="pdc__icon-row">
+                <td class="pdc__icon-cell" aria-hidden="true"></td>
+                {%- if has_diameter -%}<td class="pdc__icon-cell" aria-hidden="true"></td>{%- endif -%}
+                {{- icon_cells -}}
+              </tr>
+            {%- endif -%}
+            {%- if block.settings.group_title_style == 'banner' -%}
+              <tr><th colspan="{{ span }}" scope="colgroup" class="pdc-group__banner">{{ group_title }}</th></tr>
+            {%- endif -%}
+            <tr>
+              <th scope="col" class="pdc__header pdc-grid__lead">{{ chart.sku_label | escape }}</th>
+              {%- if has_diameter -%}
+                <th scope="col" class="pdc__header pdc-grid__lead">{{ chart.diameter_label | escape }}</th>
+              {%- endif -%}
+              {%- for column in group.columns -%}
+                {%- liquid
+                  assign header = column | strip
+                  case chart.header_case
+                    when 'upper'
+                      assign header = header | upcase
+                    when 'title'
+                      assign header = header | downcase
+                  endcase
+                -%}
+                <th scope="col" class="{{ header_class }}">{{ header | escape }}</th>
+              {%- endfor -%}
+            </tr>
+          </thead>
+          <tbody>
+            {%- for row in group.rows -%}
+              <tr>
+                <th scope="row" class="pdc__value pdc-grid__sku">
+                  {%- if block.settings.link_skus and row.url != blank -%}
+                    <a href="{{ row.url | escape }}" title="{{ row.title | escape }}">{{ row.sku | default: row.title | escape }}</a>
+                  {%- else -%}
+                    {{ row.sku | default: row.title | escape }}
+                  {%- endif -%}
+                </th>
+                {%- if has_diameter -%}
+                  <td class="pdc__value pdc-grid__diameter">{{ row.diameter | escape }}</td>
+                {%- endif -%}
+                {%- for value in row.values -%}
+                  <td class="pdc__value pdc-grid__num">
+                    {%- if value == blank -%}&mdash;{%- else -%}{{ value | escape }}{{ suffix }}{%- endif -%}
+                  </td>
+                {%- endfor -%}
+              </tr>
+            {%- endfor -%}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {%- endfor -%}
+{%- endcapture -%}
+
+{%- if rendered > 0 or request.design_mode -%}
+<div
+  class="pdc pdc-grouped pdc--width-{{ block.settings.width_mode }} pdc--pos-{{ block.settings.chart_position }} pdc--align-{{ block.settings.text_align }}{% if block.settings.zebra %} pdc--zebra{% endif %}"
+  style="
+    --pdc-max-width: {{ block.settings.max_width }}px;
+    --pdc-heading-size: {{ block.settings.heading_size }}px;
+    --pdc-heading-align: {{ block.settings.heading_align }};
+    {%- if block.settings.heading_color != blank %}--pdc-heading-color: {{ block.settings.heading_color }};{% endif %}
+    --pdc-banner-bg: {{ block.settings.banner_bg }};
+    --pdc-banner-text: {{ block.settings.banner_text }};
+    --pdc-banner-size: {{ block.settings.banner_font_size }}px;
+    --pdc-header-size: {{ block.settings.header_font_size }}px;
+    --pdc-header-weight: {{ block.settings.header_font_weight }};
+    --pdc-value-size: {{ block.settings.font_size }}px;
+    --pdc-cell-pad-y: {{ block.settings.cell_padding }}px;
+    --pdc-radius: {{ block.settings.corner_radius }}px;
+    --pdc-header-bg: {{ block.settings.header_bg }};
+    --pdc-header-text: {{ block.settings.header_text }};
+    --pdc-cell-bg: {{ block.settings.cell_bg }};
+    --pdc-cell-text: {{ block.settings.cell_text }};
+    --pdc-stripe-bg: {{ block.settings.stripe_bg }};
+    --pdc-border: {{ block.settings.border_color }};
+    --pdc-icon-size: {{ block.settings.icon_size }}px;
+    --pdc-icon-gap: {{ block.settings.icon_gap }}px;
+    --pdc-group-gap: {{ block.settings.group_gap }}px;
+    --pdc-margin-top: {{ block.settings.margin_top }}px;
+    --pdc-margin-bottom: {{ block.settings.margin_bottom }}px;
+  "
+  {{ block.shopify_attributes }}
+>
+  {%- if rendered > 0 -%}
+  <div class="pdc__chart pdc-grouped__inner">
+    {%- if block.settings.show_heading and chart.title != blank -%}
+      <{{ heading_tag }} class="pdc__title pdc-grouped__title">{{ chart.title | escape }}</{{ heading_tag }}>
+    {%- endif -%}
+    {{ groups_html }}
+    {%- if chart.footnote != blank -%}
+      <p class="pdc__footnote">{{ chart.footnote | escape | newline_to_br }}</p>
+    {%- endif -%}
+  </div>
+  {%- else -%}
+    <p class="pdc__editor-hint">
+      {%- if wanted == blank -%}
+        {{ 'product_data_chart.grouped_hint_no_handle' | t }}
+      {%- elsif chart == nil -%}
+        {{ 'product_data_chart.grouped_hint_not_found' | t: handle: wanted }}
+      {%- elsif data == nil -%}
+        {{ 'product_data_chart.grouped_hint_not_built' | t }}
+      {%- else -%}
+        {{ 'product_data_chart.grouped_hint_no_groups' | t }}
+      {%- endif -%}
+    </p>
+  {%- endif -%}
+</div>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "Grouped Data Chart",
+  "target": "section",
+  "stylesheet": "product-data-chart.css",
+  "enabled_on": {
+    "templates": ["page"]
+  },
+  "settings": [
+    {
+      "type": "text",
+      "id": "chart_handle",
+      "label": "Chart handle",
+      "info": "Handle of a grouped chart from the Product Data Charts app."
+    },
+    {
+      "type": "text",
+      "id": "primary_filter",
+      "label": "Only show these groups",
+      "info": "Optional. Comma-separated primary values, e.g. Bi-Metal, Carbide. Blank shows every group."
+    },
+    {
+      "type": "header",
+      "content": "Size and position"
+    },
+    {
+      "type": "select",
+      "id": "width_mode",
+      "label": "Table width",
+      "options": [
+        { "value": "full", "label": "Full width" },
+        { "value": "fit", "label": "Fit to content" },
+        { "value": "custom", "label": "Custom maximum width" }
+      ],
+      "default": "full"
+    },
+    {
+      "type": "range",
+      "id": "max_width",
+      "label": "Maximum width",
+      "info": "Used with \"Custom maximum width\".",
+      "min": 300,
+      "max": 1600,
+      "step": 20,
+      "unit": "px",
+      "default": 1200
+    },
+    {
+      "type": "select",
+      "id": "chart_position",
+      "label": "Table position",
+      "options": [
+        { "value": "left", "label": "Left" },
+        { "value": "center", "label": "Center" },
+        { "value": "right", "label": "Right" }
+      ],
+      "default": "center"
+    },
+    {
+      "type": "range",
+      "id": "group_gap",
+      "label": "Space between tables",
+      "min": 0,
+      "max": 80,
+      "step": 4,
+      "unit": "px",
+      "default": 32
+    },
+    {
+      "type": "checkbox",
+      "id": "sticky_sku",
+      "label": "Keep SKU column visible when scrolling sideways",
+      "default": true
+    },
+    {
+      "type": "header",
+      "content": "Headings"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_heading",
+      "label": "Show chart heading",
+      "info": "The chart's Storefront heading from the app.",
+      "default": true
+    },
+    {
+      "type": "range",
+      "id": "heading_size",
+      "label": "Chart heading size",
+      "min": 12,
+      "max": 48,
+      "step": 1,
+      "unit": "px",
+      "default": 24
+    },
+    {
+      "type": "select",
+      "id": "heading_align",
+      "label": "Chart heading alignment",
+      "options": [
+        { "value": "left", "label": "Left" },
+        { "value": "center", "label": "Center" },
+        { "value": "right", "label": "Right" }
+      ],
+      "default": "left"
+    },
+    {
+      "type": "color",
+      "id": "heading_color",
+      "label": "Chart heading color",
+      "info": "Leave empty to use the theme's heading color."
+    },
+    {
+      "type": "select",
+      "id": "heading_tag",
+      "label": "Chart heading HTML tag",
+      "options": [
+        { "value": "h1", "label": "H1" },
+        { "value": "h2", "label": "H2" },
+        { "value": "h3", "label": "H3" },
+        { "value": "p", "label": "Paragraph" }
+      ],
+      "default": "h2"
+    },
+    {
+      "type": "select",
+      "id": "group_title_style",
+      "label": "Group title",
+      "options": [
+        { "value": "banner", "label": "Banner across the top of each table" },
+        { "value": "heading", "label": "Heading above each table" },
+        { "value": "none", "label": "Hidden" }
+      ],
+      "default": "banner"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_secondary",
+      "label": "Include secondary group in title",
+      "info": "e.g. \"Bi-Metal — Metal and Wood\" instead of \"Bi-Metal\".",
+      "default": true
+    },
+    {
+      "type": "range",
+      "id": "banner_font_size",
+      "label": "Group title size",
+      "min": 10,
+      "max": 32,
+      "step": 1,
+      "unit": "px",
+      "default": 16
+    },
+    {
+      "type": "color",
+      "id": "banner_bg",
+      "label": "Banner background",
+      "default": "#5bc4ee"
+    },
+    {
+      "type": "color",
+      "id": "banner_text",
+      "label": "Banner text",
+      "default": "#1f1f1f"
+    },
+    {
+      "type": "header",
+      "content": "Table text"
+    },
+    {
+      "type": "range",
+      "id": "header_font_size",
+      "label": "Header font size",
+      "min": 10,
+      "max": 28,
+      "step": 1,
+      "unit": "px",
+      "default": 13
+    },
+    {
+      "type": "select",
+      "id": "header_font_weight",
+      "label": "Header font weight",
+      "options": [
+        { "value": "400", "label": "Regular" },
+        { "value": "600", "label": "Semibold" },
+        { "value": "700", "label": "Bold" }
+      ],
+      "default": "400"
+    },
+    {
+      "type": "range",
+      "id": "font_size",
+      "label": "Value font size",
+      "min": 10,
+      "max": 28,
+      "step": 1,
+      "unit": "px",
+      "default": 13
+    },
+    {
+      "type": "select",
+      "id": "text_align",
+      "label": "Number alignment",
+      "options": [
+        { "value": "right", "label": "Right" },
+        { "value": "center", "label": "Center" },
+        { "value": "left", "label": "Left" }
+      ],
+      "default": "right"
+    },
+    {
+      "type": "checkbox",
+      "id": "link_skus",
+      "label": "Link SKUs to their product pages",
+      "default": true
+    },
+    {
+      "type": "range",
+      "id": "cell_padding",
+      "label": "Row height",
+      "min": 2,
+      "max": 24,
+      "step": 1,
+      "unit": "px",
+      "default": 4
+    },
+    {
+      "type": "range",
+      "id": "corner_radius",
+      "label": "Corner radius",
+      "min": 0,
+      "max": 24,
+      "step": 1,
+      "unit": "px",
+      "default": 0
+    },
+    {
+      "type": "header",
+      "content": "Colors"
+    },
+    {
+      "type": "color",
+      "id": "header_bg",
+      "label": "Header background",
+      "default": "#e3e3e3"
+    },
+    {
+      "type": "color",
+      "id": "header_text",
+      "label": "Header text",
+      "default": "#1f1f1f"
+    },
+    {
+      "type": "color",
+      "id": "cell_bg",
+      "label": "Row background",
+      "default": "#ffffff"
+    },
+    {
+      "type": "checkbox",
+      "id": "zebra",
+      "label": "Striped rows",
+      "default": false
+    },
+    {
+      "type": "color",
+      "id": "stripe_bg",
+      "label": "Stripe background",
+      "default": "#f5f5f5"
+    },
+    {
+      "type": "color",
+      "id": "cell_text",
+      "label": "Row text",
+      "default": "#1f1f1f"
+    },
+    {
+      "type": "color",
+      "id": "border_color",
+      "label": "Borders",
+      "default": "#d4d4d4"
+    },
+    {
+      "type": "header",
+      "content": "Icons"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_icons",
+      "label": "Show header icons",
+      "info": "Icons from the app's Icons page, above matching column headers.",
+      "default": false
+    },
+    {
+      "type": "range",
+      "id": "icon_size",
+      "label": "Icon size",
+      "min": 16,
+      "max": 96,
+      "step": 2,
+      "unit": "px",
+      "default": 32
+    },
+    {
+      "type": "range",
+      "id": "icon_gap",
+      "label": "Space between icon and table",
+      "min": 0,
+      "max": 24,
+      "step": 1,
+      "unit": "px",
+      "default": 6
+    },
+    {
+      "type": "header",
+      "content": "Spacing"
+    },
+    {
+      "type": "range",
+      "id": "margin_top",
+      "label": "Top margin",
+      "min": 0,
+      "max": 80,
+      "step": 4,
+      "unit": "px",
+      "default": 16
+    },
+    {
+      "type": "range",
+      "id": "margin_bottom",
+      "label": "Bottom margin",
+      "min": 0,
+      "max": 80,
+      "step": 4,
+      "unit": "px",
+      "default": 16
+    }
+  ]
+}
+{% endschema %}

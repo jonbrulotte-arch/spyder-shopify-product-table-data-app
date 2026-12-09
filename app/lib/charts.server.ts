@@ -20,12 +20,30 @@ export async function gql<T>(
   query: string,
   variables?: Record<string, unknown>,
 ): Promise<T> {
-  const res = await admin.graphql(query, variables ? { variables } : undefined);
-  const json = (await res.json()) as { data?: T; errors?: unknown };
-  if (!json.data) {
-    throw new Error(`Shopify GraphQL error: ${JSON.stringify(json.errors)}`);
+  // Shopify answers a request over the rate limit with a THROTTLED GraphQL error
+  // (the client throws it). Wait for the cost bucket to refill and try again.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const res = await admin.graphql(query, { variables, tries: 3 });
+      const json = (await res.json()) as { data?: T; errors?: unknown };
+      if (!json.data) {
+        throw new Error(`Shopify GraphQL error: ${JSON.stringify(json.errors)}`);
+      }
+      return json.data;
+    } catch (err) {
+      if (err instanceof Response || attempt >= 5 || !isThrottled(err)) throw err;
+      await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt));
+    }
   }
-  return json.data;
+}
+
+function isThrottled(err: unknown): boolean {
+  try {
+    const e = err as { message?: string; body?: unknown };
+    return /THROTTLED|Throttled/.test(`${e.message ?? ""} ${JSON.stringify(e.body ?? "")}`);
+  } catch {
+    return false;
+  }
 }
 
 /** Reads a JSON metafield (namespace chart_manager) from the app installation. */
@@ -112,7 +130,7 @@ export interface ProductMetafieldDefinition {
   type: string;
 }
 
-/** Product metafield definitions that can hold chart data. */
+/** Product metafield definitions (all types). */
 export async function loadProductMetafieldDefinitions(
   admin: Admin,
 ): Promise<ProductMetafieldDefinition[]> {
@@ -129,13 +147,9 @@ export async function loadProductMetafieldDefinitions(
       }
     }`,
   );
-  const usable = new Set([
-    "list.single_line_text_field",
-    "multi_line_text_field",
-    "single_line_text_field",
-  ]);
+  // All product metafield definitions; the editor filters per field
+  // (DATA_METAFIELD_TYPES for the data, anything readable for grouping).
   return data.metafieldDefinitions.nodes
-    .filter((d) => usable.has(d.type.name))
     .map((d) => ({
       name: d.name,
       namespace: d.namespace,

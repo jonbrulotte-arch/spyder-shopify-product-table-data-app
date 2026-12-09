@@ -20,10 +20,12 @@ import {
   saveStore,
 } from "../lib/charts.server";
 import {
+  DATA_METAFIELD_TYPES,
   formatHeader,
   matchesTags,
   metafieldEntries,
   newChart,
+  newGroupedChart,
   normalizeChart,
   parseEntries,
   parseTagList,
@@ -35,6 +37,13 @@ import {
 import type { loader as previewLoader } from "./app.preview";
 import { loadIconStore } from "../lib/icons.server";
 import { findIcon, type IconConfig } from "../lib/icons";
+import {
+  deleteGroupedData,
+  loadGroupedData,
+  rebuildGroupedChart,
+} from "../lib/grouped.server";
+import { trimForPreview, type GroupedPreview } from "../lib/grouped";
+import { GroupedChartSettings, GroupedPreviewPanel } from "../components/GroupedChart";
 
 const SAMPLE_ENTRIES = [
   "CERAMIC TILE: 175",
@@ -56,29 +65,65 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
 
   let chart: ChartConfig;
   if (params.id === "new") {
-    chart = newChart();
+    const type = new URL(request.url).searchParams.get("type");
+    chart = type === "grouped" ? newGroupedChart() : newChart();
   } else {
     const found = store.charts.find((c) => c.id === params.id);
     if (!found) throw new Response("Chart not found", { status: 404 });
     chart = found;
   }
-  return { chart, definitions, icons: iconStore.icons };
+  const built =
+    chart.type === "grouped" && chart.id
+      ? trimForPreview(await loadGroupedData(admin, chart.id))
+      : null;
+  return { chart, definitions, icons: iconStore.icons, built };
 };
 
-type ActionResult = { ok: true } | { ok: false; errors: ValidationErrors; message?: string };
+type ActionResult =
+  | { ok: true; built?: GroupedPreview | null; warning?: string }
+  | { ok: false; errors: ValidationErrors; message?: string };
+
+/** Builds + saves a grouped chart's tables; failures become a warning, not an error. */
+async function rebuild(
+  admin: Parameters<typeof rebuildGroupedChart>[0],
+  chart: ChartConfig,
+  installationId: string,
+): Promise<{ built?: GroupedPreview | null; warning?: string }> {
+  try {
+    return { built: trimForPreview(await rebuildGroupedChart(admin, chart, installationId)) };
+  } catch (err) {
+    return { warning: `Saved, but building the tables failed: ${(err as Error).message}` };
+  }
+}
 
 export const action = async ({ request, params }: ActionFunctionArgs) => {
   const { admin } = await authenticate.admin(request);
   const { store, installationId } = await loadStore(admin);
   const body = (await request.json()) as {
-    intent: "save" | "delete";
+    intent: "save" | "delete" | "rebuild";
     chart?: Partial<ChartConfig>;
   };
 
   if (body.intent === "delete") {
+    const removed = store.charts.find((c) => c.id === params.id);
     store.charts = store.charts.filter((c) => c.id !== params.id);
     await saveStore(admin, installationId, store);
+    if (removed?.type === "grouped") await deleteGroupedData(admin, installationId, removed.id);
     return redirect("/app");
+  }
+
+  if (body.intent === "rebuild") {
+    const existing = store.charts.find((c) => c.id === params.id);
+    if (!existing) throw new Response("Chart not found", { status: 404 });
+    try {
+      const built = await rebuildGroupedChart(admin, existing, installationId);
+      return data<ActionResult>({ ok: true, built: trimForPreview(built) });
+    } catch (err) {
+      return data<ActionResult>(
+        { ok: false, errors: {}, message: (err as Error).message },
+        { status: 500 },
+      );
+    }
   }
 
   const isNew = params.id === "new";
@@ -111,8 +156,14 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
     );
   }
 
-  if (isNew) return redirect(`/app/charts/${chart.id}?created=1`);
-  return data<ActionResult>({ ok: true });
+  const result = chart.type === "grouped" ? await rebuild(admin, chart, installationId) : {};
+
+  if (isNew) {
+    const qs = new URLSearchParams({ created: "1" });
+    if ("warning" in result && result.warning) qs.set("warning", result.warning);
+    return redirect(`/app/charts/${chart.id}?${qs}`);
+  }
+  return data<ActionResult>({ ok: true, ...result });
 };
 
 /* ------------------------------------------------------------------ */
@@ -131,6 +182,7 @@ function ChartEditor({
   chart: initial,
   definitions,
   icons,
+  built: initialBuilt,
 }: ReturnType<typeof useLoaderData<typeof loader>>) {
   const isNew = !initial.id;
   const shopify = useAppBridge();
@@ -142,6 +194,18 @@ function ChartEditor({
   const [tagText, setTagText] = useState(initial.tags.join(", "));
   const [handleTouched, setHandleTouched] = useState(!isNew);
   const [sampleProductId, setSampleProductId] = useState<string | null>(null);
+  const grouped = chart.type === "grouped";
+  const rebuilder = useFetcher<ActionResult>();
+  const latestBuilt =
+    (rebuilder.data?.ok ? rebuilder.data.built : undefined) ??
+    (saver.data?.ok ? saver.data.built : undefined) ??
+    initialBuilt;
+  const dataDefinitions = definitions.filter((d) => DATA_METAFIELD_TYPES.includes(d.type));
+
+  const createdWarning =
+    typeof window !== "undefined"
+      ? new URLSearchParams(window.location.search).get("warning")
+      : null;
 
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("created")) {
@@ -151,10 +215,20 @@ function ChartEditor({
 
   useEffect(() => {
     if (saver.state === "idle" && saver.data) {
-      if (saver.data.ok) shopify.toast.show("Chart saved");
+      if (saver.data.ok) shopify.toast.show(saver.data.warning ? "Chart saved, with a warning" : "Chart saved");
       else shopify.toast.show(saver.data.message || "Fix the errors and try again", { isError: true });
     }
   }, [saver.state, saver.data, shopify]);
+
+  useEffect(() => {
+    if (rebuilder.state === "idle" && rebuilder.data) {
+      if (rebuilder.data.ok) shopify.toast.show("Tables rebuilt");
+      else shopify.toast.show(rebuilder.data.message || "Rebuild failed", { isError: true });
+    }
+  }, [rebuilder.state, rebuilder.data, shopify]);
+
+  const rebuildNow = () =>
+    rebuilder.submit({ intent: "rebuild" }, { method: "POST", encType: "application/json" });
 
   // Re-fetch the sample product when the chosen metafield changes.
   useEffect(() => {
@@ -212,10 +286,15 @@ function ChartEditor({
     : null;
 
   const selectedDef = `${chart.namespace}.${chart.key}`;
-  const knownDef = definitions.some((d) => `${d.namespace}.${d.key}` === selectedDef);
+  const knownDef = dataDefinitions.some((d) => `${d.namespace}.${d.key}` === selectedDef);
+  const warning = (saver.data?.ok ? saver.data.warning : undefined) ?? createdWarning;
 
   return (
-    <s-page heading={isNew ? "Create chart" : chart.name || "Edit chart"}>
+    <s-page
+      heading={
+        isNew ? (grouped ? "Create grouped chart" : "Create product chart") : chart.name || "Edit chart"
+      }
+    >
       <s-link slot="breadcrumb-actions" href="/app">
         Charts
       </s-link>
@@ -236,6 +315,11 @@ function ChartEditor({
       {saver.data && !saver.data.ok && saver.data.message && (
         <s-banner tone="critical" heading="Couldn't save chart">
           {saver.data.message}
+        </s-banner>
+      )}
+      {warning && grouped && (
+        <s-banner tone="warning" heading="Tables not rebuilt">
+          {warning}
         </s-banner>
       )}
 
@@ -270,7 +354,11 @@ function ChartEditor({
           />
           <s-text-field
             label="Storefront heading"
-            details="Shown above the table. Leave blank for no heading."
+            details={
+              grouped
+                ? "Shown once above all the tables. Leave blank for no heading."
+                : "Shown above the table. Leave blank for no heading."
+            }
             value={chart.title}
             onInput={(e) => set("title", val(e))}
           />
@@ -292,6 +380,7 @@ function ChartEditor({
             Pick the product metafield that holds the data. Each value in the
             list should look like{" "}
             <s-text type="strong">HEADER{chart.delimiter || ": "}VALUE</s-text>.
+            {grouped && " Each header becomes a column; each product becomes a row."}
           </s-paragraph>
           <s-select
             label="Product metafield"
@@ -304,7 +393,7 @@ function ChartEditor({
             }}
           >
             <s-option value="">Enter namespace and key manually</s-option>
-            {definitions.map((d) => (
+            {dataDefinitions.map((d) => (
               <s-option key={`${d.namespace}.${d.key}`} value={`${d.namespace}.${d.key}`}>
                 {`${d.name} — ${d.namespace}.${d.key} (${d.type})`}
               </s-option>
@@ -337,12 +426,25 @@ function ChartEditor({
         </s-stack>
       </s-section>
 
+      {grouped && (
+        <GroupedChartSettings
+          chart={chart}
+          setChart={setChart}
+          errors={errors}
+          definitions={definitions}
+        />
+      )}
+
       {/* ---------------- Visibility ---------------- */}
-      <s-section heading="When to show it">
+      <s-section heading={grouped ? "Which products to include" : "When to show it"}>
         <s-stack direction="block" gap="base">
           <s-text-field
             label="Product tags"
-            details="Comma-separated. The chart shows if ANY tag matches. Leave blank to show on every product that has data. Matching ignores upper/lower case."
+            details={
+              grouped
+                ? "Comma-separated. Active products with ANY matching tag become rows. Leave blank to include every product that has data. Matching ignores upper/lower case."
+                : "Comma-separated. The chart shows if ANY tag matches. Leave blank to show on every product that has data. Matching ignores upper/lower case."
+            }
             placeholder="Hole saw"
             value={tagText}
             onInput={(e) => setTagText(val(e))}
@@ -365,8 +467,9 @@ function ChartEditor({
           </s-choice-list>
           <s-paragraph>
             <s-text color="subdued">
-              Products with no data in the metafield never show the chart,
-              whatever their tags.
+              {grouped
+                ? "Products without data, or without a primary group value, are left out. “Tag is exactly” is faster on large catalogs: Shopify can search by it directly."
+                : "Products with no data in the metafield never show the chart, whatever their tags."}
             </s-text>
           </s-paragraph>
         </s-stack>
@@ -375,6 +478,7 @@ function ChartEditor({
       {/* ---------------- Display ---------------- */}
       <s-section heading="Display">
         <s-stack direction="block" gap="base">
+          {!grouped && (
           <s-select
             label="Layout"
             value={chart.layout}
@@ -387,7 +491,8 @@ function ChartEditor({
               Vertical — one row per header (two columns)
             </s-option>
           </s-select>
-          {chart.layout === "vertical" && (
+          )}
+          {!grouped && chart.layout === "vertical" && (
             <s-stack direction="inline" gap="base">
               <s-box inlineSize="48%">
                 <s-text-field
@@ -431,6 +536,18 @@ function ChartEditor({
       </s-section>
 
       {/* ---------------- Preview (aside) ---------------- */}
+      {grouped ? (
+        <s-section slot="aside" heading="Tables">
+          <GroupedPreviewPanel
+            chart={initial.id ? { ...chart, ...pickSaved(initial, latestBuilt) } : chart}
+            built={latestBuilt}
+            icons={icons}
+            canRebuild={!isNew}
+            rebuilding={rebuilder.state !== "idle"}
+            onRebuild={rebuildNow}
+          />
+        </s-section>
+      ) : (
       <s-section slot="aside" heading="Preview">
         <s-stack direction="block" gap="base">
           <s-stack direction="inline" gap="small-200" alignItems="center">
@@ -472,8 +589,22 @@ function ChartEditor({
           {rows.length > 0 && <ChartPreview chart={chart} rows={rows} icons={icons} />}
         </s-stack>
       </s-section>
+      )}
 
-      {!isNew && (
+      {!isNew && grouped && (
+        <s-section slot="aside" heading="Add to your theme">
+          <s-paragraph>
+            Add the <s-text type="strong">Grouped Data Chart</s-text> app block
+            to a page template and enter{" "}
+            <s-text type="strong">{chart.handle}</s-text> as its chart handle.
+          </s-paragraph>
+          <s-button onClick={() => navigate("/app/setup")} variant="secondary">
+            Theme setup
+          </s-button>
+        </s-section>
+      )}
+
+      {!isNew && !grouped && (
         <s-section slot="aside" heading="Add to your theme">
           <s-paragraph>
             Add the <s-text type="strong">Product Data Chart</s-text> app block
@@ -491,6 +622,18 @@ function ChartEditor({
       )}
     </s-page>
   );
+}
+
+/** The preview shows the saved build, so column headings come from the saved settings. */
+function pickSaved(saved: ChartConfig, built: unknown): Partial<ChartConfig> {
+  if (!built) return {};
+  return {
+    sku_label: saved.sku_label,
+    diameter_label: saved.diameter_label,
+    diameter_key: saved.diameter_key,
+    header_case: saved.header_case,
+    value_suffix: saved.value_suffix,
+  };
 }
 
 function ChartPreview({

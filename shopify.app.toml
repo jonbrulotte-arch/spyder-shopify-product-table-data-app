@@ -26,5 +26,10 @@ api_version = "2027-01"
   uri = "/webhooks/app/scopes_update"
   topics = [ "app/scopes_update" ]
 
+  # Product changes schedule a grouped-chart rebuild (app/routes/webhooks.products.tsx)
+  [[webhooks.subscriptions]]
+  uri = "/webhooks/products"
+  topics = [ "products/create", "products/update", "products/delete" ]
+
 [auth]
 redirect_urls = [ "https://product-data-charts.jonbrulottejs.workers.dev/auth/callback" ]

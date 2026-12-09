@@ -21,7 +21,13 @@ export default function ChartsIndex() {
         variant="primary"
         onClick={() => navigate("/app/charts/new")}
       >
-        Create chart
+        Create product chart
+      </s-button>
+      <s-button
+        slot="secondary-actions"
+        onClick={() => navigate("/app/charts/new?type=grouped")}
+      >
+        Create grouped chart
       </s-button>
 
       {charts.length === 0 ? (
@@ -34,12 +40,17 @@ export default function ChartsIndex() {
               entry into a header and a value, and shows the table on product
               pages whose tags match the chart&apos;s rule.
             </s-paragraph>
-            <s-button
-              variant="primary"
-              onClick={() => navigate("/app/charts/new")}
-            >
-              Create chart
-            </s-button>
+            <s-stack direction="inline" gap="base">
+              <s-button
+                variant="primary"
+                onClick={() => navigate("/app/charts/new")}
+              >
+                Create product chart
+              </s-button>
+              <s-button onClick={() => navigate("/app/charts/new?type=grouped")}>
+                Create grouped chart
+              </s-button>
+            </s-stack>
           </s-stack>
         </s-section>
       ) : (
@@ -47,6 +58,7 @@ export default function ChartsIndex() {
           <s-table>
             <s-table-header-row>
               <s-table-header listSlot="primary">Name</s-table-header>
+              <s-table-header>Type</s-table-header>
               <s-table-header>Handle</s-table-header>
               <s-table-header>Metafield</s-table-header>
               <s-table-header>Shown when tag…</s-table-header>
@@ -61,6 +73,9 @@ export default function ChartsIndex() {
                     </s-link>
                   </s-table-cell>
                   <s-table-cell>
+                    {chart.type === "grouped" ? "Grouped (page)" : "Product page"}
+                  </s-table-cell>
+                  <s-table-cell>
                     <s-text type="address">{chart.handle}</s-text>
                   </s-table-cell>
                   <s-table-cell>
@@ -70,7 +85,7 @@ export default function ChartsIndex() {
                   </s-table-cell>
                   <s-table-cell>
                     {chart.tags.length === 0
-                      ? "Any product with data"
+                      ? chart.type === "grouped" ? "All products with data" : "Any product with data"
                       : `${chart.tag_match === "equals" ? "is" : "contains"} ${chart.tags
                           .map((t) => `“${t}”`)
                           .join(" or ")}`}
@@ -91,6 +106,15 @@ export default function ChartsIndex() {
 
       <s-section slot="aside" heading="How it works">
         <s-ordered-list>
+          <s-list-item>
+            <s-text type="strong">Product charts</s-text> show one product&apos;s
+            data on its own product page.
+          </s-list-item>
+          <s-list-item>
+            <s-text type="strong">Grouped charts</s-text> list many products
+            (one row per SKU), split into tables by two metafields, on a
+            separate page.
+          </s-list-item>
           <s-list-item>Create a chart and point it at a product metafield.</s-list-item>
           <s-list-item>Set the product tag that should turn the chart on.</s-list-item>
           <s-list-item>

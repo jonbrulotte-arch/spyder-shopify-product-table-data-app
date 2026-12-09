@@ -64,6 +64,33 @@ The chart editor preview shows them too. Block settings control visibility, size
 In the theme editor, a dashed note explains why nothing shows when a product
 doesn't qualify. Shoppers see nothing at all.
 
+### Grouped charts (page block)
+
+A second chart type for overview pages, e.g. "Maximum RPM by tooth material":
+one table per unique **primary + secondary** metafield value (e.g. Tooth
+Material = Bi-Metal, Product Category = Metal & Wood), one row per product
+(SKU = first variant SKU, plus an optional Diameter metafield), and a column
+per header in the same `MATERIAL: RPM` metafield.
+
+Liquid can't search products, so the app builds the tables server-side:
+
+```
+Admin API (products matching the tag rule, status:active)
+   └─► app/lib/grouped.ts  group · sort by diameter · order columns
+          └─► app-installation metafield chart_manager.grouped_<chart id> (JSON)
+                 └─► theme block "Grouped Data Chart" (page templates only)
+```
+
+Rebuilds happen when the chart is saved, on **Rebuild now**, and automatically:
+`products/*` webhooks set a KV flag and a Worker cron (every 10 min) rebuilds
+the shop's grouped charts. Tag rule "equals" filters in the Admin search query
+(fast); "contains" reads every active product. Large catalogs need the Workers
+Paid plan (CPU time and subrequest limits).
+
+Grouped-chart settings: primary/secondary/diameter metafields, SKU and Diameter
+column labels, column order and group order (one per line; unlisted ones follow
+in first-seen / alphabetical order), and number format (`4200` → `4,200`).
+
 ## Project layout
 
 ```
@@ -73,6 +100,10 @@ app/lib/charts.ts              chart model, parsing, tag matching (shared, unit-
 app/lib/icons.ts               icon model + header matching (shared, unit-tested)
 app/lib/icons.server.ts        icon storage + Shopify Files upload
 app/routes/app.icons.*.tsx     icon list / editor
+app/lib/grouped.ts             grouped chart builder (shared, unit-tested)
+app/lib/grouped.server.ts      fetch products + save built tables
+app/lib/rebuild.server.ts      cron: rebuild shops flagged by product webhooks
+app/components/GroupedChart.tsx grouped chart settings + preview
 app/lib/charts.server.ts       Admin GraphQL: load/save charts, metafield definitions, preview
 app/routes/app._index.tsx      chart list
 app/routes/app.charts.$id.tsx  create / edit / delete + live preview

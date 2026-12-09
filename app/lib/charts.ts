@@ -11,12 +11,38 @@
 export const CHART_NAMESPACE = "chart_manager";
 export const CHART_KEY = "charts";
 
+/** Metafield types that can hold "HEADER: VALUE" chart data. */
+export const DATA_METAFIELD_TYPES = [
+  "list.single_line_text_field",
+  "multi_line_text_field",
+  "single_line_text_field",
+];
+
+/** Metafield types usable as a grouping / Diameter value. */
+export const LABEL_METAFIELD_TYPES = [
+  "single_line_text_field",
+  "list.single_line_text_field",
+  "multi_line_text_field",
+  "number_integer",
+  "number_decimal",
+  "dimension",
+  "metaobject_reference",
+];
+
 export type TagMatch = "contains" | "equals";
 export type Layout = "horizontal" | "vertical";
 export type HeaderCase = "as_is" | "title" | "upper";
+/**
+ * single:  one product's own data, shown on its product page.
+ * grouped: one row per product (SKU), grouped into tables by two metafields,
+ *          built by the app and shown on a separate page.
+ */
+export type ChartType = "single" | "grouped";
+export type NumberFormat = "as_is" | "thousands";
 
 export interface ChartConfig {
   id: string;
+  type: ChartType;
   /** Internal name shown in the app. */
   name: string;
   /** Stable identifier used by the theme block to pick a chart. */
@@ -43,6 +69,24 @@ export interface ChartConfig {
   footnote: string;
   enabled: boolean;
   updated_at: string;
+
+  /* ---- grouped charts only ---- */
+  /** Primary grouping metafield (e.g. Tooth Material). Required for grouped charts. */
+  primary_namespace: string;
+  primary_key: string;
+  /** Secondary grouping metafield (e.g. Product Category). Optional. */
+  secondary_namespace: string;
+  secondary_key: string;
+  /** Metafield for the Diameter column. Optional (column hidden when blank). */
+  diameter_namespace: string;
+  diameter_key: string;
+  sku_label: string;
+  diameter_label: string;
+  /** Optional preferred order of value columns (headers); others follow in first-seen order. */
+  column_order: string[];
+  /** Optional preferred order of primary group values; others follow alphabetically. */
+  group_order: string[];
+  number_format: NumberFormat;
 }
 
 export interface ChartStore {
@@ -76,7 +120,23 @@ export function newChart(): ChartConfig {
     footnote: "",
     enabled: true,
     updated_at: "",
+    type: "single",
+    primary_namespace: "custom",
+    primary_key: "",
+    secondary_namespace: "custom",
+    secondary_key: "",
+    diameter_namespace: "custom",
+    diameter_key: "",
+    sku_label: "SKU",
+    diameter_label: "Diameter",
+    column_order: [],
+    group_order: [],
+    number_format: "thousands",
   };
+}
+
+export function newGroupedChart(): ChartConfig {
+  return { ...newChart(), type: "grouped", title: "" };
 }
 
 export function slugify(input: string): string {
@@ -199,7 +259,33 @@ export function normalizeChart(input: Partial<ChartConfig>): ChartConfig {
     footnote: String(pick("footnote")),
     enabled: input.enabled === undefined ? true : Boolean(input.enabled),
     updated_at: String(input.updated_at ?? ""),
+    type: pick("type", ["single", "grouped"]),
+    primary_namespace: String(input.primary_namespace ?? base.primary_namespace).trim(),
+    primary_key: String(input.primary_key ?? "").trim(),
+    secondary_namespace: String(input.secondary_namespace ?? base.secondary_namespace).trim(),
+    secondary_key: String(input.secondary_key ?? "").trim(),
+    diameter_namespace: String(input.diameter_namespace ?? base.diameter_namespace).trim(),
+    diameter_key: String(input.diameter_key ?? "").trim(),
+    sku_label: String(pick("sku_label")),
+    diameter_label: String(pick("diameter_label")),
+    column_order: cleanList(input.column_order),
+    group_order: cleanList(input.group_order),
+    number_format: pick("number_format", ["as_is", "thousands"]),
   };
+}
+
+function cleanList(v: unknown): string[] {
+  if (!Array.isArray(v)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of v) {
+    const s = String(item).trim();
+    if (s && !seen.has(s.toLowerCase())) {
+      seen.add(s.toLowerCase());
+      out.push(s);
+    }
+  }
+  return out;
 }
 
 export function parseStore(json: string | null | undefined): ChartStore {
@@ -218,7 +304,13 @@ export interface ValidationErrors {
   handle?: string;
   namespace?: string;
   key?: string;
+  primary?: string;
+  secondary?: string;
+  diameter?: string;
 }
+
+const NS_RE = /^[a-zA-Z0-9_-]{2,255}$/;
+const KEY_RE = /^[a-zA-Z0-9_-]{2,64}$/;
 
 export function validateChart(
   chart: ChartConfig,
@@ -233,5 +325,13 @@ export function validateChart(
     errors.namespace = "Enter a valid metafield namespace (e.g. custom)";
   if (!/^[a-zA-Z0-9_-]{2,64}$/.test(chart.key))
     errors.key = "Enter a valid metafield key (e.g. max_rpm)";
+  if (chart.type === "grouped") {
+    if (!NS_RE.test(chart.primary_namespace) || !KEY_RE.test(chart.primary_key))
+      errors.primary = "Pick the metafield to group by (e.g. custom.tooth_material)";
+    if (chart.secondary_key && (!NS_RE.test(chart.secondary_namespace) || !KEY_RE.test(chart.secondary_key)))
+      errors.secondary = "Enter a valid namespace and key, or leave the key blank";
+    if (chart.diameter_key && (!NS_RE.test(chart.diameter_namespace) || !KEY_RE.test(chart.diameter_key)))
+      errors.diameter = "Enter a valid namespace and key, or leave the key blank";
+  }
   return errors;
 }

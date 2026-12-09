@@ -28,7 +28,7 @@
 {%- capture charts_html -%}
   {%- for chart in store.charts -%}
     {%- liquid
-      if chart.enabled == false
+      if chart.enabled == false or chart.type == 'grouped'
         continue
       endif
       if wanted != blank and chart.handle != wanted

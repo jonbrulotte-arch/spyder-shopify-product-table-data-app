@@ -8,6 +8,8 @@
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
+  // Rebuilds grouped charts for shops whose products changed (see app/lib/rebuild.server.ts).
+  "triggers": { "crons": ["*/10 * * * *"] },
   "vars": {
     "SCOPES": "read_products,write_files",
     // Your Worker's public URL, e.g. https://product-data-charts.<your-subdomain>.workers.dev

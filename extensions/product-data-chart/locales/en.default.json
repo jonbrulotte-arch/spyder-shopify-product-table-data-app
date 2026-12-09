@@ -1,6 +1,10 @@
 {
   "product_data_chart": {
     "editor_hint_no_charts": "Product Data Chart: no charts exist yet. Create one in the Product Data Charts app.",
-    "editor_hint_no_match": "Product Data Chart: nothing to show for this product. A chart appears only when it is enabled, a product tag matches its tag rule, and its metafield has data."
+    "editor_hint_no_match": "Product Data Chart: nothing to show for this product. A chart appears only when it is enabled, a product tag matches its tag rule, and its metafield has data.",
+    "grouped_hint_no_handle": "Grouped Data Chart: enter the chart handle from the Product Data Charts app in this block's settings.",
+    "grouped_hint_not_found": "Grouped Data Chart: no enabled grouped chart has the handle \"{{ handle }}\".",
+    "grouped_hint_not_built": "Grouped Data Chart: this chart hasn't been built yet. Open it in the app and click Rebuild now.",
+    "grouped_hint_no_groups": "Grouped Data Chart: no products matched this chart (or the group filter hides every group)."
   }
 }
