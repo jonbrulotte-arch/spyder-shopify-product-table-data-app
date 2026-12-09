@@ -27,6 +27,10 @@ export interface MetafieldValue {
 
 /** One product as fetched from the Admin API. */
 export interface SourceProduct {
+  /** Numeric product ID (for admin links); optional in tests. */
+  id?: string;
+  /** ACTIVE / DRAFT / ARCHIVED; builds only fetch ACTIVE. */
+  status?: string;
   title: string;
   handle: string;
   sku: string;
@@ -62,6 +66,146 @@ export interface GroupedData {
   skipped_no_data: number;
   skipped_no_group: number;
   groups: GroupedTable[];
+}
+
+export const groupedReportKey = (chartId: string) => `${GROUPED_KEY_PREFIX}${chartId}_report`;
+
+/**
+ * Why a product is missing from, or incomplete in, the tables.
+ * Skip codes drop the product; warning codes keep it with a gap.
+ */
+export type IssueCode =
+  | "no_data"
+  | "no_entries"
+  | "no_primary"
+  | "bad_entries"
+  | "no_secondary"
+  | "no_diameter"
+  | "no_sku";
+
+export const SKIP_CODES: readonly IssueCode[] = ["no_data", "no_entries", "no_primary"];
+
+export const ISSUE_LABELS: Record<IssueCode, string> = {
+  no_data: "No RPM data",
+  no_entries: "RPM data not in HEADER: value form",
+  no_primary: "No primary group value",
+  bad_entries: "Some RPM values unreadable",
+  no_secondary: "No secondary group value",
+  no_diameter: "No diameter",
+  no_sku: "No SKU",
+};
+
+export interface Problem {
+  code: IssueCode;
+  message: string;
+}
+
+export interface ProductIssue {
+  id: string;
+  sku: string;
+  title: string;
+  /** true: left out of the tables; false: included, with gaps. */
+  skipped: boolean;
+  problems: Problem[];
+}
+
+/** Saved next to the tables (separate metafield, so the storefront never loads it). */
+export interface BuildReport {
+  version: 1;
+  chart_id: string;
+  built_at: string;
+  /** Active products read from Shopify (before the tag rule). */
+  fetched: number;
+  tag_matched: number;
+  included: number;
+  skipped: number;
+  /** Included, but with gaps (no SKU, diameter…). */
+  warned: number;
+  counts: Partial<Record<IssueCode, number>>;
+  /** Skipped products first; capped at MAX_REPORT_ISSUES. */
+  issues: ProductIssue[];
+  truncated: boolean;
+}
+
+export const MAX_REPORT_ISSUES = 400;
+
+/** Everything the build decides about one product. */
+export interface Diagnosis {
+  tagMatch: boolean;
+  entries: { header: string; value: string }[];
+  primary: string;
+  secondary: string;
+  diameter: string;
+  problems: Problem[];
+  skipped: boolean;
+}
+
+const mfName = (ns: string, key: string) => `${ns}.${key}`;
+const quote = (s: string, max = 60) => `"${s.length > max ? `${s.slice(0, max)}…` : s}"`;
+
+/** Checks one product against a grouped chart, with a reason for every gap. */
+export function diagnoseProduct(chart: ChartConfig, p: SourceProduct): Diagnosis {
+  const problems: Problem[] = [];
+  const tagMatch = matchesTags(chart, p.tags);
+  const delim = chart.delimiter || ": ";
+  const dataName = mfName(chart.namespace, chart.key);
+
+  const raw = p.data ? metafieldEntries(p.data.type, p.data.value).map((v) => v.trim()).filter(Boolean) : [];
+  let entries: Diagnosis["entries"] = [];
+  if (!p.data) {
+    problems.push({ code: "no_data", message: `${dataName} isn't set on this product.` });
+  } else if (raw.length === 0) {
+    problems.push({ code: "no_data", message: `${dataName} is set but empty.` });
+  } else {
+    const parsed = parseEntries(raw, delim);
+    entries = parsed.filter((e) => e.header && e.value);
+    const bad = raw.filter((v) => !v.includes(delim));
+    if (entries.length === 0) {
+      problems.push({
+        code: "no_entries",
+        message: `None of the ${raw.length} values in ${dataName} contain the delimiter ${quote(delim)}, e.g. ${quote(raw[0])}.`,
+      });
+    } else if (bad.length) {
+      problems.push({
+        code: "bad_entries",
+        message: `${bad.length} of ${raw.length} values in ${dataName} have no ${quote(delim)} and were ignored: ${bad.slice(0, 3).map((b) => quote(b, 40)).join(", ")}${bad.length > 3 ? "…" : ""}`,
+      });
+    }
+  }
+
+  const primary = metafieldText(p.primary);
+  if (!primary) {
+    problems.push({
+      code: "no_primary",
+      message: `${mfName(chart.primary_namespace, chart.primary_key)} ${p.primary ? "is empty" : "isn't set"}, so there's no table to put it in.`,
+    });
+  }
+
+  const secondary = chart.secondary_key ? metafieldText(p.secondary) : "";
+  if (chart.secondary_key && !secondary) {
+    problems.push({
+      code: "no_secondary",
+      message: `${mfName(chart.secondary_namespace, chart.secondary_key)} ${p.secondary ? "is empty" : "isn't set"}; it's placed in a "${primary || "?"}" table with no secondary group.`,
+    });
+  }
+
+  const diameter = chart.diameter_key ? metafieldText(p.diameter) : "";
+  if (chart.diameter_key && !diameter) {
+    problems.push({
+      code: "no_diameter",
+      message: `${mfName(chart.diameter_namespace, chart.diameter_key)} ${p.diameter ? "is empty" : "isn't set"}; the ${chart.diameter_label} cell is blank and the row sorts last.`,
+    });
+  }
+
+  if (!p.sku) {
+    problems.push({
+      code: "no_sku",
+      message: "The first variant has no SKU; the product title is shown instead.",
+    });
+  }
+
+  const skipped = problems.some((x) => SKIP_CODES.includes(x.code));
+  return { tagMatch, entries, primary, secondary, diameter, problems, skipped };
 }
 
 /** Human-readable text of a metafield value (lists joined, references by display name). */
@@ -125,6 +269,15 @@ export function buildGroupedData(
   products: SourceProduct[],
   now = new Date(),
 ): GroupedData {
+  return buildGrouped(chart, products, now).data;
+}
+
+/** Builds the tables plus a report of every product left out or incomplete. */
+export function buildGrouped(
+  chart: ChartConfig,
+  products: SourceProduct[],
+  now = new Date(),
+): { data: GroupedData; report: BuildReport } {
   // Columns in first-seen order across ALL products, so every group's columns
   // share one consistent order; column_order overrides it.
   const columnOrder: string[] = [];
@@ -141,21 +294,28 @@ export function buildGroupedData(
   let skippedNoGroup = 0;
   let count = 0;
 
+  const issues: ProductIssue[] = [];
+  const counts: Partial<Record<IssueCode, number>> = {};
+  let tagMatched = 0;
+  let warned = 0;
+
   for (const p of products) {
-    if (!matchesTags(chart, p.tags)) continue;
-    const entries = p.data
-      ? parseEntries(metafieldEntries(p.data.type, p.data.value), chart.delimiter)
-      : [];
-    if (entries.length === 0) {
-      skippedNoData++;
+    const d = diagnoseProduct(chart, p);
+    if (!d.tagMatch) continue;
+    tagMatched++;
+    // For a left-out product only the reasons it was left out matter.
+    const problems = d.skipped ? d.problems.filter((x) => SKIP_CODES.includes(x.code)) : d.problems;
+    for (const x of problems) counts[x.code] = (counts[x.code] ?? 0) + 1;
+    if (problems.length) {
+      issues.push({ id: p.id ?? "", sku: p.sku, title: p.title, skipped: d.skipped, problems });
+    }
+    if (d.skipped) {
+      if (d.problems.some((x) => x.code === "no_data" || x.code === "no_entries")) skippedNoData++;
+      else skippedNoGroup++;
       continue;
     }
-    const primary = metafieldText(p.primary);
-    if (!primary) {
-      skippedNoGroup++;
-      continue;
-    }
-    const secondary = chart.secondary_key ? metafieldText(p.secondary) : "";
+    if (problems.length) warned++;
+    const { entries, primary, secondary } = d;
 
     const values = new Map<string, string>();
     for (const { header, value } of entries) {
@@ -177,7 +337,7 @@ export function buildGroupedData(
     for (const k of values.keys()) g.columnKeys.add(k);
     g.rows.push({
       sku: p.sku,
-      diameter: chart.diameter_key ? metafieldText(p.diameter) : "",
+      diameter: d.diameter,
       title: p.title,
       url: `/products/${p.handle}`,
       values,
@@ -220,14 +380,31 @@ export function buildGroupedData(
       natural.compare(a.secondary, b.secondary),
   );
 
+  const builtAt = now.toISOString();
+  issues.sort((a, b) => Number(b.skipped) - Number(a.skipped) || natural.compare(a.sku, b.sku));
   return {
-    version: 1,
-    chart_id: chart.id,
-    built_at: now.toISOString(),
-    product_count: count,
-    skipped_no_data: skippedNoData,
-    skipped_no_group: skippedNoGroup,
-    groups: tables,
+    data: {
+      version: 1,
+      chart_id: chart.id,
+      built_at: builtAt,
+      product_count: count,
+      skipped_no_data: skippedNoData,
+      skipped_no_group: skippedNoGroup,
+      groups: tables,
+    },
+    report: {
+      version: 1,
+      chart_id: chart.id,
+      built_at: builtAt,
+      fetched: products.length,
+      tag_matched: tagMatched,
+      included: count,
+      skipped: skippedNoData + skippedNoGroup,
+      warned,
+      counts,
+      issues: issues.slice(0, MAX_REPORT_ISSUES),
+      truncated: issues.length > MAX_REPORT_ISSUES,
+    },
   };
 }
 

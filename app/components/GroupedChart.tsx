@@ -232,10 +232,8 @@ export function GroupedPreviewPanel({
           <s-text color="subdued">
             Built {new Date(built.built_at).toLocaleString()}: {built.groups.length}{" "}
             {built.groups.length === 1 ? "table" : "tables"}, {built.product_count} products.
-            {built.skipped_no_data > 0 &&
-              ` ${built.skipped_no_data} matching products skipped (no data).`}
-            {built.skipped_no_group > 0 &&
-              ` ${built.skipped_no_group} skipped (no primary group value).`}
+            {built.skipped_no_data + built.skipped_no_group > 0 &&
+              ` ${built.skipped_no_data + built.skipped_no_group} matching products left out — see the Build report for each SKU and why.`}
           </s-text>
           <s-text color="subdued">
             Tables update automatically within about 10 minutes of product

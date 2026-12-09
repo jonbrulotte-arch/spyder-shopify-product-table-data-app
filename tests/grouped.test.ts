@@ -2,7 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { newGroupedChart, normalizeChart, validateChart } from "../app/lib/charts.ts";
 import {
+  buildGrouped,
   buildGroupedData,
+  diagnoseProduct,
   formatNumber,
   metafieldText,
   parseSize,
@@ -133,4 +135,46 @@ test("grouped validation requires the primary metafield", () => {
   assert.deepEqual(validateChart(chart, []), {});
   // Existing single charts are unaffected
   assert.equal(normalizeChart({ name: "x" }).type, "single");
+});
+
+test("report lists every left-out or incomplete product with a reason", () => {
+  const { data, report } = buildGrouped(chart, [
+    product({ sku: "A", tags: ["Drill bits"] }),
+    product({ sku: "B", data: null }),
+    product({ sku: "C", data: mf("[]", "list.single_line_text_field") }),
+    product({ sku: "D", data: mf('["SOFTWOOD 4177","MDF 2000"]', "list.single_line_text_field") }),
+    product({ sku: "E", primary: null, diameter: null }),
+    product({ sku: "F", diameter: null }),
+    product({ sku: "", title: "No SKU saw" }),
+    product({ sku: "G", data: mf('["SOFTWOOD: 4177","MDF 2000"]', "list.single_line_text_field") }),
+    product({ sku: "H" }),
+  ]);
+  assert.equal(report.fetched, 9);
+  assert.equal(report.tag_matched, 8);
+  assert.equal(report.included, 4);
+  assert.equal(report.skipped, 4);
+  assert.equal(report.warned, 3);
+  assert.equal(data.product_count, 4);
+  assert.deepEqual(report.counts, {
+    no_data: 2, no_entries: 1, no_primary: 1, no_diameter: 1, no_sku: 1, bad_entries: 1,
+  });
+  // Left out first; a left-out product lists only why it was left out.
+  assert.deepEqual(report.issues.map((i) => [i.sku, i.skipped]), [
+    ["B", true], ["C", true], ["D", true], ["E", true], ["", false], ["F", false], ["G", false],
+  ]);
+  const e = report.issues.find((i) => i.sku === "E")!;
+  assert.deepEqual(e.problems.map((x) => x.code), ["no_primary"]);
+  assert.match(report.issues.find((i) => i.sku === "B")!.problems[0].message, /custom\.max_rpm isn't set/);
+  assert.match(report.issues.find((i) => i.sku === "C")!.problems[0].message, /is set but empty/);
+  assert.match(report.issues.find((i) => i.sku === "D")!.problems[0].message, /delimiter ": ".*SOFTWOOD 4177/);
+  // Unreadable entries are dropped from the row, not shown as blank columns.
+  const g = data.groups[0];
+  assert.ok(!g.columns.includes("MDF 2000"));
+});
+
+test("diagnosis keeps every problem for the product checker", () => {
+  const d = diagnoseProduct(chart, product({ sku: "X", primary: null, diameter: null, tags: [] }));
+  assert.equal(d.tagMatch, false);
+  assert.equal(d.skipped, true);
+  assert.deepEqual(d.problems.map((x) => x.code), ["no_primary", "no_diameter"]);
 });

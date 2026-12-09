@@ -1,8 +1,12 @@
 import { CHART_NAMESPACE, type ChartConfig } from "./charts";
 import { gql, loadAppJson, loadStore, saveAppJson, type Admin } from "./charts.server";
 import {
-  buildGroupedData,
+  buildGrouped,
+  diagnoseProduct,
   groupedDataKey,
+  groupedReportKey,
+  type BuildReport,
+  type Diagnosis,
   type GroupedData,
   type MetafieldValue,
   type SourceProduct,
@@ -21,6 +25,8 @@ type RawMetafield = {
 } | null;
 
 interface RawProduct {
+  id: string;
+  status: string;
   title: string;
   handle: string;
   tags: string[];
@@ -48,14 +54,20 @@ export function productSearchQuery(chart: ChartConfig): string {
   return parts.join(" AND ");
 }
 
-async function fetchProducts(admin: Admin, chart: ChartConfig): Promise<SourceProduct[]> {
+const numericId = (gid: string) => gid.split("/").pop() ?? "";
+
+async function fetchProducts(
+  admin: Admin,
+  chart: ChartConfig,
+  { query = productSearchQuery(chart), pageSize = PAGE_SIZE, maxPages = MAX_PAGES } = {},
+): Promise<SourceProduct[]> {
   // Optional metafields fall back to the data metafield; their values are ignored then.
   const ns = (n: string, k: string) => (k ? n : chart.namespace);
   const key = (k: string) => k || chart.key;
   const out: SourceProduct[] = [];
   let after: string | null = null;
 
-  for (let page = 0; page < MAX_PAGES; page++) {
+  for (let page = 0; page < maxPages; page++) {
     const data: {
       products: {
         pageInfo: { hasNextPage: boolean; endCursor: string | null };
@@ -74,6 +86,8 @@ async function fetchProducts(admin: Admin, chart: ChartConfig): Promise<SourcePr
         products(first: $first, after: $after, query: $query, sortKey: ID) {
           pageInfo { hasNextPage endCursor }
           nodes {
+            id
+            status
             title
             handle
             tags
@@ -92,9 +106,9 @@ async function fetchProducts(admin: Admin, chart: ChartConfig): Promise<SourcePr
         }
       }`,
       {
-        first: PAGE_SIZE,
+        first: pageSize,
         after,
-        query: productSearchQuery(chart),
+        query,
         dataNs: chart.namespace,
         dataKey: chart.key,
         primaryNs: chart.primary_namespace,
@@ -108,6 +122,8 @@ async function fetchProducts(admin: Admin, chart: ChartConfig): Promise<SourcePr
 
     for (const p of data.products.nodes) {
       out.push({
+        id: numericId(p.id),
+        status: p.status,
         title: p.title,
         handle: p.handle,
         tags: p.tags,
@@ -124,21 +140,62 @@ async function fetchProducts(admin: Admin, chart: ChartConfig): Promise<SourcePr
   return out;
 }
 
-/** Fetches products and builds the tables, without saving. */
-export async function buildGroupedChart(admin: Admin, chart: ChartConfig): Promise<GroupedData> {
+/** Fetches products and builds the tables + report, without saving. */
+export async function buildGroupedChart(admin: Admin, chart: ChartConfig) {
   const products = await fetchProducts(admin, chart);
-  return buildGroupedData(chart, products);
+  return buildGrouped(chart, products);
 }
 
-/** Builds and saves one grouped chart's tables for the theme block. */
+/** Builds and saves one grouped chart's tables (for the theme) and report (for the admin). */
 export async function rebuildGroupedChart(
   admin: Admin,
   chart: ChartConfig,
   installationId: string,
-): Promise<GroupedData> {
+): Promise<{ data: GroupedData; report: BuildReport }> {
   const built = await buildGroupedChart(admin, chart);
-  await saveAppJson(admin, installationId, groupedDataKey(chart.id), built);
+  await saveAppJson(admin, installationId, groupedDataKey(chart.id), built.data);
+  await saveAppJson(admin, installationId, groupedReportKey(chart.id), built.report);
   return built;
+}
+
+export interface ProductCheck {
+  id: string;
+  title: string;
+  status: string;
+  sku: string;
+  tags: string[];
+  /** The searched SKU belongs to a variant other than the first. */
+  skuNotFirst: boolean;
+  diagnosis: Diagnosis;
+}
+
+/**
+ * Explains why products (found by SKU, any status) are or aren't in a chart's
+ * tables, using the same rules as the build.
+ */
+export async function checkProducts(
+  admin: Admin,
+  chart: ChartConfig,
+  term: string,
+): Promise<ProductCheck[]> {
+  const t = term.trim().replace(/["\\]/g, "\\$&");
+  if (!t) return [];
+  let bySku = true;
+  let products = await fetchProducts(admin, chart, { query: `sku:"${t}"`, pageSize: 10, maxPages: 1 });
+  if (products.length === 0) {
+    bySku = false;
+    products = await fetchProducts(admin, chart, { query: `title:"${t}"`, pageSize: 10, maxPages: 1 });
+  }
+  const wanted = term.trim().toLowerCase();
+  return products.map((p) => ({
+    id: p.id ?? "",
+    title: p.title,
+    status: p.status ?? "",
+    sku: p.sku,
+    tags: p.tags,
+    skuNotFirst: bySku && p.sku.toLowerCase() !== wanted,
+    diagnosis: diagnoseProduct(chart, p),
+  }));
 }
 
 /** Rebuilds every grouped chart in the store. Returns per-chart results. */
@@ -152,7 +209,7 @@ export async function rebuildAllGroupedCharts(admin: Admin) {
       results.push({
         chart: chart.name,
         ok: true,
-        message: `${built.groups.length} tables, ${built.product_count} products`,
+        message: `${built.data.groups.length} tables, ${built.data.product_count} products`,
       });
     } catch (err) {
       results.push({ chart: chart.name, ok: false, message: (err as Error).message });
@@ -175,7 +232,21 @@ export async function loadGroupedData(
   }
 }
 
-/** Removes a deleted chart's saved tables. */
+/** Last saved build report, or null. */
+export async function loadGroupedReport(
+  admin: Admin,
+  chartId: string,
+): Promise<BuildReport | null> {
+  const { value } = await loadAppJson(admin, groupedReportKey(chartId));
+  if (!value) return null;
+  try {
+    return JSON.parse(value) as BuildReport;
+  } catch {
+    return null;
+  }
+}
+
+/** Removes a deleted chart's saved tables and report. */
 export async function deleteGroupedData(admin: Admin, installationId: string, chartId: string) {
   try {
     await gql(
@@ -185,9 +256,11 @@ export async function deleteGroupedData(admin: Admin, installationId: string, ch
         metafieldsDelete(metafields: $metafields) { userErrors { message } }
       }`,
       {
-        metafields: [
-          { ownerId: installationId, namespace: CHART_NAMESPACE, key: groupedDataKey(chartId) },
-        ],
+        metafields: [groupedDataKey(chartId), groupedReportKey(chartId)].map((key) => ({
+          ownerId: installationId,
+          namespace: CHART_NAMESPACE,
+          key,
+        })),
       },
     );
   } catch (err) {

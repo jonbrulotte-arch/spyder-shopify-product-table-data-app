@@ -87,6 +87,14 @@ the shop's grouped charts. Tag rule "equals" filters in the Admin search query
 (fast); "contains" reads every active product. Large catalogs need the Workers
 Paid plan (CPU time and subrequest limits).
 
+**Build report.** Each build also saves `chart_manager.grouped_<id>_report`
+(admin only; the storefront never reads it). The chart page lists every
+tag-matched product that was left out (no RPM data, values without the
+delimiter, no primary group) or included with gaps (no secondary group,
+diameter or SKU), with a link to the product and a CSV download.
+**Check a product** looks up any SKU or title, of any status, and walks through
+each rule: status, tag rule, data, groups, diameter, SKU.
+
 Grouped-chart settings: primary/secondary/diameter metafields, SKU and Diameter
 column labels, column order and group order (one per line; unlisted ones follow
 in first-seen / alphabetical order), and number format (`4200` → `4,200`).

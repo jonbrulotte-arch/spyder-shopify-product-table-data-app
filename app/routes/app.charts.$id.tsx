@@ -38,12 +38,16 @@ import type { loader as previewLoader } from "./app.preview";
 import { loadIconStore } from "../lib/icons.server";
 import { findIcon, type IconConfig } from "../lib/icons";
 import {
+  checkProducts,
   deleteGroupedData,
   loadGroupedData,
+  loadGroupedReport,
+  type ProductCheck,
   rebuildGroupedChart,
 } from "../lib/grouped.server";
-import { trimForPreview, type GroupedPreview } from "../lib/grouped";
+import { trimForPreview, type BuildReport, type GroupedPreview } from "../lib/grouped";
 import { GroupedChartSettings, GroupedPreviewPanel } from "../components/GroupedChart";
+import { BuildReportSection } from "../components/BuildReport";
 
 const SAMPLE_ENTRIES = [
   "CERAMIC TILE: 175",
@@ -72,15 +76,21 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
     if (!found) throw new Response("Chart not found", { status: 404 });
     chart = found;
   }
-  const built =
-    chart.type === "grouped" && chart.id
-      ? trimForPreview(await loadGroupedData(admin, chart.id))
-      : null;
-  return { chart, definitions, icons: iconStore.icons, built };
+  const isGrouped = chart.type === "grouped" && Boolean(chart.id);
+  const [savedData, report] = isGrouped
+    ? await Promise.all([loadGroupedData(admin, chart.id), loadGroupedReport(admin, chart.id)])
+    : [null, null];
+  return { chart, definitions, icons: iconStore.icons, built: trimForPreview(savedData), report };
 };
 
 type ActionResult =
-  | { ok: true; built?: GroupedPreview | null; warning?: string }
+  | {
+      ok: true;
+      built?: GroupedPreview | null;
+      report?: BuildReport | null;
+      checks?: ProductCheck[];
+      warning?: string;
+    }
   | { ok: false; errors: ValidationErrors; message?: string };
 
 /** Builds + saves a grouped chart's tables; failures become a warning, not an error. */
@@ -88,9 +98,10 @@ async function rebuild(
   admin: Parameters<typeof rebuildGroupedChart>[0],
   chart: ChartConfig,
   installationId: string,
-): Promise<{ built?: GroupedPreview | null; warning?: string }> {
+): Promise<{ built?: GroupedPreview | null; report?: BuildReport; warning?: string }> {
   try {
-    return { built: trimForPreview(await rebuildGroupedChart(admin, chart, installationId)) };
+    const { data: built, report } = await rebuildGroupedChart(admin, chart, installationId);
+    return { built: trimForPreview(built), report };
   } catch (err) {
     return { warning: `Saved, but building the tables failed: ${(err as Error).message}` };
   }
@@ -100,9 +111,24 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
   const { admin } = await authenticate.admin(request);
   const { store, installationId } = await loadStore(admin);
   const body = (await request.json()) as {
-    intent: "save" | "delete" | "rebuild";
+    intent: "save" | "delete" | "rebuild" | "check";
     chart?: Partial<ChartConfig>;
+    term?: string;
   };
+
+  if (body.intent === "check") {
+    const existing = store.charts.find((c) => c.id === params.id);
+    if (!existing) throw new Response("Chart not found", { status: 404 });
+    try {
+      const checks = await checkProducts(admin, existing, body.term ?? "");
+      return data<ActionResult>({ ok: true, checks });
+    } catch (err) {
+      return data<ActionResult>(
+        { ok: false, errors: {}, message: (err as Error).message },
+        { status: 500 },
+      );
+    }
+  }
 
   if (body.intent === "delete") {
     const removed = store.charts.find((c) => c.id === params.id);
@@ -116,8 +142,8 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
     const existing = store.charts.find((c) => c.id === params.id);
     if (!existing) throw new Response("Chart not found", { status: 404 });
     try {
-      const built = await rebuildGroupedChart(admin, existing, installationId);
-      return data<ActionResult>({ ok: true, built: trimForPreview(built) });
+      const { data: built, report } = await rebuildGroupedChart(admin, existing, installationId);
+      return data<ActionResult>({ ok: true, built: trimForPreview(built), report });
     } catch (err) {
       return data<ActionResult>(
         { ok: false, errors: {}, message: (err as Error).message },
@@ -183,6 +209,7 @@ function ChartEditor({
   definitions,
   icons,
   built: initialBuilt,
+  report: initialReport,
 }: ReturnType<typeof useLoaderData<typeof loader>>) {
   const isNew = !initial.id;
   const shopify = useAppBridge();
@@ -200,6 +227,10 @@ function ChartEditor({
     (rebuilder.data?.ok ? rebuilder.data.built : undefined) ??
     (saver.data?.ok ? saver.data.built : undefined) ??
     initialBuilt;
+  const latestReport =
+    (rebuilder.data?.ok ? rebuilder.data.report : undefined) ??
+    (saver.data?.ok ? saver.data.report : undefined) ??
+    initialReport;
   const dataDefinitions = definitions.filter((d) => DATA_METAFIELD_TYPES.includes(d.type));
 
   const createdWarning =
@@ -534,6 +565,10 @@ function ChartEditor({
           />
         </s-stack>
       </s-section>
+
+      {grouped && !isNew && (
+        <BuildReportSection chart={initial} report={latestReport} />
+      )}
 
       {/* ---------------- Preview (aside) ---------------- */}
       {grouped ? (
