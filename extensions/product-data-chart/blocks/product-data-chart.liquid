@@ -132,7 +132,9 @@
   "target": "section",
   "stylesheet": "product-data-chart.css",
   "enabled_on": {
-    "templates": ["product"]
+    "templates": [
+      "product"
+    ]
   },
   "settings": [
     {
@@ -150,9 +152,18 @@
       "id": "width_mode",
       "label": "Chart width",
       "options": [
-        { "value": "full", "label": "Full width" },
-        { "value": "fit", "label": "Fit to content" },
-        { "value": "custom", "label": "Custom maximum width" }
+        {
+          "value": "full",
+          "label": "Full width"
+        },
+        {
+          "value": "fit",
+          "label": "Fit to content"
+        },
+        {
+          "value": "custom",
+          "label": "Custom maximum width"
+        }
       ],
       "default": "full"
     },
@@ -173,9 +184,18 @@
       "label": "Chart position",
       "info": "Applies when the chart is narrower than the page.",
       "options": [
-        { "value": "left", "label": "Left" },
-        { "value": "center", "label": "Center" },
-        { "value": "right", "label": "Right" }
+        {
+          "value": "left",
+          "label": "Left"
+        },
+        {
+          "value": "center",
+          "label": "Center"
+        },
+        {
+          "value": "right",
+          "label": "Right"
+        }
       ],
       "default": "left"
     },
@@ -184,10 +204,36 @@
       "id": "mobile_layout",
       "label": "Horizontal charts on mobile",
       "options": [
-        { "value": "stack", "label": "Stack into two columns" },
-        { "value": "scroll", "label": "Scroll sideways" }
+        {
+          "value": "stack",
+          "label": "Stack into two columns"
+        },
+        {
+          "value": "scroll",
+          "label": "Scroll sideways"
+        }
       ],
       "default": "stack"
+    },
+    {
+      "type": "range",
+      "id": "margin_top",
+      "label": "Top margin",
+      "min": 0,
+      "max": 80,
+      "step": 4,
+      "unit": "px",
+      "default": 16
+    },
+    {
+      "type": "range",
+      "id": "margin_bottom",
+      "label": "Bottom margin",
+      "min": 0,
+      "max": 80,
+      "step": 4,
+      "unit": "px",
+      "default": 16
     },
     {
       "type": "header",
@@ -214,9 +260,18 @@
       "id": "heading_align",
       "label": "Heading alignment",
       "options": [
-        { "value": "left", "label": "Left" },
-        { "value": "center", "label": "Center" },
-        { "value": "right", "label": "Right" }
+        {
+          "value": "left",
+          "label": "Left"
+        },
+        {
+          "value": "center",
+          "label": "Center"
+        },
+        {
+          "value": "right",
+          "label": "Right"
+        }
       ],
       "default": "left"
     },
@@ -232,10 +287,22 @@
       "label": "Heading HTML tag",
       "info": "Pick the level after the page's own headings so the outline has no gaps (usually H2 on product pages). Size is set above.",
       "options": [
-        { "value": "h2", "label": "H2" },
-        { "value": "h3", "label": "H3" },
-        { "value": "h4", "label": "H4" },
-        { "value": "p", "label": "Paragraph" }
+        {
+          "value": "h2",
+          "label": "H2"
+        },
+        {
+          "value": "h3",
+          "label": "H3"
+        },
+        {
+          "value": "h4",
+          "label": "H4"
+        },
+        {
+          "value": "p",
+          "label": "Paragraph"
+        }
       ],
       "default": "h2"
     },
@@ -258,9 +325,18 @@
       "id": "header_font_weight",
       "label": "Header font weight",
       "options": [
-        { "value": "400", "label": "Regular" },
-        { "value": "600", "label": "Semibold" },
-        { "value": "700", "label": "Bold" }
+        {
+          "value": "400",
+          "label": "Regular"
+        },
+        {
+          "value": "600",
+          "label": "Semibold"
+        },
+        {
+          "value": "700",
+          "label": "Bold"
+        }
       ],
       "default": "700"
     },
@@ -279,8 +355,14 @@
       "id": "text_align",
       "label": "Cell alignment",
       "options": [
-        { "value": "center", "label": "Center" },
-        { "value": "left", "label": "Left" }
+        {
+          "value": "center",
+          "label": "Center"
+        },
+        {
+          "value": "left",
+          "label": "Left"
+        }
       ],
       "default": "center"
     },
@@ -338,11 +420,8 @@
     },
     {
       "type": "header",
-      "content": "Colors"
-    },
-    {
-      "type": "paragraph",
-      "content": "For accessibility, keep text at a contrast ratio of at least 4.5:1 with its background. The defaults meet this."
+      "content": "Colors",
+      "info": "For accessibility, keep text at a contrast ratio of at least 4.5:1 with its background. The defaults meet this."
     },
     {
       "type": "color",
@@ -373,30 +452,6 @@
       "id": "border_color",
       "label": "Borders",
       "default": "#d4d4d4"
-    },
-    {
-      "type": "header",
-      "content": "Spacing"
-    },
-    {
-      "type": "range",
-      "id": "margin_top",
-      "label": "Top margin",
-      "min": 0,
-      "max": 80,
-      "step": 4,
-      "unit": "px",
-      "default": 16
-    },
-    {
-      "type": "range",
-      "id": "margin_bottom",
-      "label": "Bottom margin",
-      "min": 0,
-      "max": 80,
-      "step": 4,
-      "unit": "px",
-      "default": 16
     }
   ]
 }

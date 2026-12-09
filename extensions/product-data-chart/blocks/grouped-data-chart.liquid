@@ -311,7 +311,9 @@
   "target": "section",
   "stylesheet": "product-data-chart.css",
   "enabled_on": {
-    "templates": ["page"]
+    "templates": [
+      "page"
+    ]
   },
   "settings": [
     {
@@ -335,9 +337,18 @@
       "id": "width_mode",
       "label": "Table width",
       "options": [
-        { "value": "full", "label": "Full width" },
-        { "value": "fit", "label": "Fit to content" },
-        { "value": "custom", "label": "Custom maximum width" }
+        {
+          "value": "full",
+          "label": "Full width"
+        },
+        {
+          "value": "fit",
+          "label": "Fit to content"
+        },
+        {
+          "value": "custom",
+          "label": "Custom maximum width"
+        }
       ],
       "default": "full"
     },
@@ -357,9 +368,18 @@
       "id": "chart_position",
       "label": "Table position",
       "options": [
-        { "value": "left", "label": "Left" },
-        { "value": "center", "label": "Center" },
-        { "value": "right", "label": "Right" }
+        {
+          "value": "left",
+          "label": "Left"
+        },
+        {
+          "value": "center",
+          "label": "Center"
+        },
+        {
+          "value": "right",
+          "label": "Right"
+        }
       ],
       "default": "center"
     },
@@ -378,6 +398,26 @@
       "id": "sticky_sku",
       "label": "Keep SKU column visible when scrolling sideways",
       "default": true
+    },
+    {
+      "type": "range",
+      "id": "margin_top",
+      "label": "Top margin",
+      "min": 0,
+      "max": 80,
+      "step": 4,
+      "unit": "px",
+      "default": 16
+    },
+    {
+      "type": "range",
+      "id": "margin_bottom",
+      "label": "Bottom margin",
+      "min": 0,
+      "max": 80,
+      "step": 4,
+      "unit": "px",
+      "default": 16
     },
     {
       "type": "header",
@@ -405,9 +445,18 @@
       "id": "heading_align",
       "label": "Chart heading alignment",
       "options": [
-        { "value": "left", "label": "Left" },
-        { "value": "center", "label": "Center" },
-        { "value": "right", "label": "Right" }
+        {
+          "value": "left",
+          "label": "Left"
+        },
+        {
+          "value": "center",
+          "label": "Center"
+        },
+        {
+          "value": "right",
+          "label": "Right"
+        }
       ],
       "default": "left"
     },
@@ -422,10 +471,22 @@
       "id": "heading_tag",
       "label": "Chart heading HTML tag",
       "options": [
-        { "value": "h1", "label": "H1" },
-        { "value": "h2", "label": "H2" },
-        { "value": "h3", "label": "H3" },
-        { "value": "p", "label": "Paragraph" }
+        {
+          "value": "h1",
+          "label": "H1"
+        },
+        {
+          "value": "h2",
+          "label": "H2"
+        },
+        {
+          "value": "h3",
+          "label": "H3"
+        },
+        {
+          "value": "p",
+          "label": "Paragraph"
+        }
       ],
       "default": "h2"
     },
@@ -434,9 +495,18 @@
       "id": "group_title_style",
       "label": "Group title",
       "options": [
-        { "value": "banner", "label": "Banner across the top of each table" },
-        { "value": "heading", "label": "Heading above each table" },
-        { "value": "none", "label": "Hidden" }
+        {
+          "value": "banner",
+          "label": "Banner across the top of each table"
+        },
+        {
+          "value": "heading",
+          "label": "Heading above each table"
+        },
+        {
+          "value": "none",
+          "label": "Hidden"
+        }
       ],
       "default": "banner"
     },
@@ -488,9 +558,18 @@
       "id": "header_font_weight",
       "label": "Header font weight",
       "options": [
-        { "value": "400", "label": "Regular" },
-        { "value": "600", "label": "Semibold" },
-        { "value": "700", "label": "Bold" }
+        {
+          "value": "400",
+          "label": "Regular"
+        },
+        {
+          "value": "600",
+          "label": "Semibold"
+        },
+        {
+          "value": "700",
+          "label": "Bold"
+        }
       ],
       "default": "400"
     },
@@ -509,9 +588,18 @@
       "id": "text_align",
       "label": "Number alignment",
       "options": [
-        { "value": "right", "label": "Right" },
-        { "value": "center", "label": "Center" },
-        { "value": "left", "label": "Left" }
+        {
+          "value": "right",
+          "label": "Right"
+        },
+        {
+          "value": "center",
+          "label": "Center"
+        },
+        {
+          "value": "left",
+          "label": "Left"
+        }
       ],
       "default": "right"
     },
@@ -543,11 +631,8 @@
     },
     {
       "type": "header",
-      "content": "Colors"
-    },
-    {
-      "type": "paragraph",
-      "content": "For accessibility, keep text at a contrast ratio of at least 4.5:1 with its background. The defaults meet this."
+      "content": "Colors",
+      "info": "For accessibility, keep text at a contrast ratio of at least 4.5:1 with its background. The defaults meet this."
     },
     {
       "type": "color",
@@ -614,8 +699,14 @@
       "id": "pdf_link_position",
       "label": "Link position",
       "options": [
-        { "value": "top", "label": "Above the tables" },
-        { "value": "bottom", "label": "Below the tables" }
+        {
+          "value": "top",
+          "label": "Above the tables"
+        },
+        {
+          "value": "bottom",
+          "label": "Below the tables"
+        }
       ],
       "default": "top"
     },
@@ -624,8 +715,14 @@
       "id": "pdf_link_style",
       "label": "Link style",
       "options": [
-        { "value": "link", "label": "Text link" },
-        { "value": "button", "label": "Theme button" }
+        {
+          "value": "link",
+          "label": "Text link"
+        },
+        {
+          "value": "button",
+          "label": "Theme button"
+        }
       ],
       "default": "link"
     },
@@ -659,30 +756,6 @@
       "step": 1,
       "unit": "px",
       "default": 6
-    },
-    {
-      "type": "header",
-      "content": "Spacing"
-    },
-    {
-      "type": "range",
-      "id": "margin_top",
-      "label": "Top margin",
-      "min": 0,
-      "max": 80,
-      "step": 4,
-      "unit": "px",
-      "default": 16
-    },
-    {
-      "type": "range",
-      "id": "margin_bottom",
-      "label": "Bottom margin",
-      "min": 0,
-      "max": 80,
-      "step": 4,
-      "unit": "px",
-      "default": 16
     }
   ]
 }
