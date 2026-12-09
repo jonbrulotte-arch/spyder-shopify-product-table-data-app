@@ -43,7 +43,8 @@ whether the tag rule matches.
 
 - **Chart handle** — blank shows every enabled chart whose tag rule matches the
   product (one block can serve hole saws, blades, bits…); set it to show only one chart.
-- Heading size, alignment, font size, colors, margins.
+- **Size and position**: full width, fit to content, or a custom maximum width; left / center / right.
+- Heading font size, alignment, color and HTML tag; header and value font sizes, header weight, row height, corner radius, colors, margins.
 - **Horizontal charts on mobile** — stack into two columns (default) or scroll sideways.
 
 In the theme editor, a dashed note explains why nothing shows when a product

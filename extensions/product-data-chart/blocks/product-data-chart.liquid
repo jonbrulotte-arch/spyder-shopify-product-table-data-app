@@ -85,14 +85,22 @@
 {%- comment -%} Render nothing at all (no wrapper, no spacing) when there is no chart. {%- endcomment -%}
 {%- if rendered > 0 or request.design_mode -%}
 <div
-  class="pdc pdc--align-{{ block.settings.text_align }} pdc--mobile-{{ block.settings.mobile_layout }}"
+  class="pdc pdc--width-{{ block.settings.width_mode }} pdc--pos-{{ block.settings.chart_position }} pdc--align-{{ block.settings.text_align }} pdc--mobile-{{ block.settings.mobile_layout }}"
   style="
+    --pdc-max-width: {{ block.settings.max_width }}px;
+    --pdc-heading-size: {{ block.settings.heading_size }}px;
+    --pdc-heading-align: {{ block.settings.heading_align }};
+    {%- if block.settings.heading_color != blank %}--pdc-heading-color: {{ block.settings.heading_color }};{% endif %}
+    --pdc-header-size: {{ block.settings.header_font_size }}px;
+    --pdc-header-weight: {{ block.settings.header_font_weight }};
+    --pdc-value-size: {{ block.settings.font_size }}px;
+    --pdc-cell-pad-y: {{ block.settings.cell_padding }}px;
+    --pdc-radius: {{ block.settings.corner_radius }}px;
     --pdc-header-bg: {{ block.settings.header_bg }};
     --pdc-header-text: {{ block.settings.header_text }};
     --pdc-cell-bg: {{ block.settings.cell_bg }};
     --pdc-cell-text: {{ block.settings.cell_text }};
     --pdc-border: {{ block.settings.border_color }};
-    --pdc-font-size: {{ block.settings.font_size }}px;
     --pdc-margin-top: {{ block.settings.margin_top }}px;
     --pdc-margin-bottom: {{ block.settings.margin_bottom }}px;
   "
@@ -127,31 +135,42 @@
       "info": "Leave blank to show every chart whose tag rule matches this product. Find handles in the Product Data Charts app."
     },
     {
-      "type": "checkbox",
-      "id": "show_heading",
-      "label": "Show chart heading",
-      "default": true
+      "type": "header",
+      "content": "Size and position"
     },
     {
       "type": "select",
-      "id": "heading_tag",
-      "label": "Heading size",
+      "id": "width_mode",
+      "label": "Chart width",
       "options": [
-        { "value": "h2", "label": "Large" },
-        { "value": "h3", "label": "Medium" },
-        { "value": "h4", "label": "Small" }
+        { "value": "full", "label": "Full width" },
+        { "value": "fit", "label": "Fit to content" },
+        { "value": "custom", "label": "Custom maximum width" }
       ],
-      "default": "h3"
+      "default": "full"
+    },
+    {
+      "type": "range",
+      "id": "max_width",
+      "label": "Maximum width",
+      "info": "Used with \"Custom maximum width\". The chart never gets wider than the page.",
+      "min": 300,
+      "max": 1600,
+      "step": 20,
+      "unit": "px",
+      "default": 900
     },
     {
       "type": "select",
-      "id": "text_align",
-      "label": "Cell alignment",
+      "id": "chart_position",
+      "label": "Chart position",
+      "info": "Applies when the chart is narrower than the page.",
       "options": [
+        { "value": "left", "label": "Left" },
         { "value": "center", "label": "Center" },
-        { "value": "left", "label": "Left" }
+        { "value": "right", "label": "Right" }
       ],
-      "default": "center"
+      "default": "left"
     },
     {
       "type": "select",
@@ -164,14 +183,120 @@
       "default": "stack"
     },
     {
+      "type": "header",
+      "content": "Heading"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_heading",
+      "label": "Show chart heading",
+      "default": true
+    },
+    {
       "type": "range",
-      "id": "font_size",
-      "label": "Font size",
-      "min": 11,
-      "max": 20,
+      "id": "heading_size",
+      "label": "Heading font size",
+      "min": 10,
+      "max": 40,
       "step": 1,
       "unit": "px",
-      "default": 14
+      "default": 18
+    },
+    {
+      "type": "select",
+      "id": "heading_align",
+      "label": "Heading alignment",
+      "options": [
+        { "value": "left", "label": "Left" },
+        { "value": "center", "label": "Center" },
+        { "value": "right", "label": "Right" }
+      ],
+      "default": "left"
+    },
+    {
+      "type": "color",
+      "id": "heading_color",
+      "label": "Heading color",
+      "info": "Leave empty to use the theme's heading color."
+    },
+    {
+      "type": "select",
+      "id": "heading_tag",
+      "label": "Heading HTML tag",
+      "info": "For SEO and accessibility only. Size is set above.",
+      "options": [
+        { "value": "h2", "label": "H2" },
+        { "value": "h3", "label": "H3" },
+        { "value": "h4", "label": "H4" },
+        { "value": "p", "label": "Paragraph" }
+      ],
+      "default": "h3"
+    },
+    {
+      "type": "header",
+      "content": "Table text"
+    },
+    {
+      "type": "range",
+      "id": "header_font_size",
+      "label": "Header font size",
+      "min": 10,
+      "max": 32,
+      "step": 1,
+      "unit": "px",
+      "default": 15
+    },
+    {
+      "type": "select",
+      "id": "header_font_weight",
+      "label": "Header font weight",
+      "options": [
+        { "value": "400", "label": "Regular" },
+        { "value": "600", "label": "Semibold" },
+        { "value": "700", "label": "Bold" }
+      ],
+      "default": "700"
+    },
+    {
+      "type": "range",
+      "id": "font_size",
+      "label": "Value font size",
+      "min": 10,
+      "max": 32,
+      "step": 1,
+      "unit": "px",
+      "default": 15
+    },
+    {
+      "type": "select",
+      "id": "text_align",
+      "label": "Cell alignment",
+      "options": [
+        { "value": "center", "label": "Center" },
+        { "value": "left", "label": "Left" }
+      ],
+      "default": "center"
+    },
+    {
+      "type": "range",
+      "id": "cell_padding",
+      "label": "Row height",
+      "info": "Space above and below the text in each cell.",
+      "min": 2,
+      "max": 30,
+      "step": 1,
+      "unit": "px",
+      "default": 10
+    },
+    {
+      "type": "range",
+      "id": "corner_radius",
+      "label": "Corner radius",
+      "min": 0,
+      "max": 24,
+      "step": 1,
+      "unit": "px",
+      "default": 0
     },
     {
       "type": "header",
