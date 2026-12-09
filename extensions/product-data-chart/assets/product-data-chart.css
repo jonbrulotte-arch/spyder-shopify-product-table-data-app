@@ -41,6 +41,33 @@
   margin-inline: auto 0;
 }
 
+/* Product block: the charts and the "Compare all models" link share one frame,
+   which carries the width/position settings, so the link lines up with the
+   chart's left edge. (The grouped block's .pdc__chart already wraps its link.) */
+.pdc .pdc__frame {
+  box-sizing: border-box;
+  max-width: 100%;
+}
+.pdc--width-full .pdc__frame,
+.pdc--width-custom .pdc__frame {
+  width: 100%;
+}
+.pdc--width-custom .pdc__frame {
+  max-width: min(var(--pdc-max-width, 900px), 100%);
+}
+.pdc--width-fit .pdc__frame {
+  width: fit-content;
+}
+.pdc--pos-center .pdc__frame {
+  margin-inline: auto;
+}
+.pdc--pos-right .pdc__frame {
+  margin-inline: auto 0;
+}
+.pdc .pdc__frame > .pdc__chart {
+  margin-inline: 0;
+}
+
 /* ---------- Heading ---------- */
 .pdc .pdc__chart .pdc__title {
   margin: 0 0 0.6em;
@@ -229,7 +256,8 @@
     display: block;
   }
   /* Stacked tables always use the full width on phones. */
-  .pdc--mobile-stack .pdc__chart {
+  .pdc--mobile-stack .pdc__chart,
+  .pdc--mobile-stack .pdc__frame {
     width: 100%;
     max-width: 100%;
   }
@@ -362,11 +390,18 @@
 .pdc .pdc__page-link {
   font-size: max(14px, var(--pdc-value-size, 14px));
 }
+/* The link takes the chart's outer margin; the gap to the chart is small. */
 .pdc .pdc__page-link--top {
-  margin: 0 0 1em;
+  margin: var(--pdc-margin-top, 16px) 0 0.75em;
+}
+.pdc .pdc__page-link--top + .pdc__chart {
+  margin-block-start: 0;
 }
 .pdc .pdc__page-link--bottom {
-  margin: 1em 0 0;
+  margin: 0.75em 0 var(--pdc-margin-bottom, 16px);
+}
+.pdc .pdc__frame:has(> .pdc__page-link--bottom) > .pdc__chart:last-of-type {
+  margin-block-end: 0;
 }
 .pdc .pdc__page-link-a {
   display: inline-flex;

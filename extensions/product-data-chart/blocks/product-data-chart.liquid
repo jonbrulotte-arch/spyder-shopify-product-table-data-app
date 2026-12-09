@@ -137,9 +137,12 @@
   "
   {{ block.shopify_attributes }}
 >
-  {%- if rendered > 0 and block.settings.grouped_link_position == 'top' -%}{{ page_link }}{%- endif -%}
-  {{ charts_html }}
-  {%- if rendered > 0 and block.settings.grouped_link_position == 'bottom' -%}{{ page_link }}{%- endif -%}
+  {%- comment -%} One frame for the charts and the link, so the width/position settings move them together. {%- endcomment -%}
+  <div class="pdc__frame">
+    {%- if rendered > 0 and block.settings.grouped_link_position == 'top' -%}{{ page_link }}{%- endif -%}
+    {{ charts_html }}
+    {%- if rendered > 0 and block.settings.grouped_link_position == 'bottom' -%}{{ page_link }}{%- endif -%}
+  </div>
   {%- if rendered == 0 and request.design_mode -%}
     <p class="pdc__editor-hint">
       {%- if chart_count == 0 -%}
