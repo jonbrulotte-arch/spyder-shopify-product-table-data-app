@@ -82,10 +82,9 @@
       endif
       assign span = group.columns.size | plus: lead_cols
 
-      assign group_title = group.primary | escape
+      assign group_title = group.primary
       if block.settings.show_secondary and group.secondary != blank
-        assign secondary_title = group.secondary | escape
-        assign group_title = group_title | append: ' &mdash; ' | append: secondary_title
+        assign group_title = group_title | append: ' — ' | append: group.secondary
       endif
 
       # ---- icon row (one cell per column; SKU/Diameter cells stay empty) ----
@@ -125,7 +124,7 @@
     -%}
     <div class="pdc-group" data-group="{{ group.primary | escape }}">
       {%- if block.settings.group_title_style == 'heading' -%}
-        <h3 class="pdc-group__heading">{{ group_title }}</h3>
+        <h3 class="pdc-group__heading">{{ group_title | escape }}</h3>
       {%- endif -%}
       <div class="pdc__scroll">
         <table class="pdc__table pdc__table--grid{% if block.settings.sticky_sku %} pdc__table--sticky{% endif %}">
@@ -138,7 +137,7 @@
               </tr>
             {%- endif -%}
             {%- if block.settings.group_title_style == 'banner' -%}
-              <tr><th colspan="{{ span }}" scope="colgroup" class="pdc-group__banner">{{ group_title }}</th></tr>
+              <tr><th colspan="{{ span }}" scope="colgroup" class="pdc-group__banner">{{ group_title | escape }}</th></tr>
             {%- endif -%}
             <tr>
               <th scope="col" class="pdc__header pdc-grid__lead">{{ chart.sku_label | escape }}</th>
