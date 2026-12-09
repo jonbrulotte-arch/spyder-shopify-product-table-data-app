@@ -18,6 +18,7 @@ export default function App() {
     <AppProvider apiKey={apiKey}>
       <s-app-nav>
         <s-link href="/app">Charts</s-link>
+        <s-link href="/app/icons">Icons</s-link>
         <s-link href="/app/setup">Theme setup</s-link>
       </s-app-nav>
       <Outlet />

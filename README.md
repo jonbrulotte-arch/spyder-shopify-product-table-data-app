@@ -39,6 +39,20 @@ fast and cached with the page.
 The editor has a live preview: pick any product to see its parsed data and
 whether the tag rule matches.
 
+### Icons
+
+**Icons** in the app nav lets you upload an image (PNG, JPG, WebP, GIF or SVG,
+≤ 2 MB) to Shopify Files and assign it to one or more header values, e.g.
+`CERAMIC TILE` and `PORCELAIN TILE`. Matching is exact after trimming and
+ignoring case; each header value belongs to at most one icon. Icons are stored
+in the app-installation metafield `chart_manager.icons` (JSON, with the CDN URL),
+and appear on every chart:
+
+- Horizontal charts: an icon row above the table, each icon centered over its header.
+- Vertical / mobile-stacked charts: an icon column left of the headers.
+
+The chart editor preview shows them too. Block settings control visibility, size and spacing.
+
 ### Theme block settings
 
 - **Chart handle** — blank shows every enabled chart whose tag rule matches the
@@ -56,6 +70,9 @@ doesn't qualify. Shoppers see nothing at all.
 workers/app.ts                 Cloudflare Worker entry
 wrangler.jsonc                 Worker config (vars, KV binding)
 app/lib/charts.ts              chart model, parsing, tag matching (shared, unit-tested)
+app/lib/icons.ts               icon model + header matching (shared, unit-tested)
+app/lib/icons.server.ts        icon storage + Shopify Files upload
+app/routes/app.icons.*.tsx     icon list / editor
 app/lib/charts.server.ts       Admin GraphQL: load/save charts, metafield definitions, preview
 app/routes/app._index.tsx      chart list
 app/routes/app.charts.$id.tsx  create / edit / delete + live preview
@@ -70,7 +87,7 @@ the same parsing and tag rules — change both together.
 
 ## Development
 
-Requires Node ≥ 22.12 and the [Shopify CLI](https://shopify.dev/docs/apps/tools/cli). Wrangler (Cloudflare's CLI) is installed with the project.
+Requires Node ≥ 22.12. The Shopify CLI and Wrangler (Cloudflare's CLI) are installed with the project by `npm install`.
 
 ```bash
 npm install
@@ -111,5 +128,5 @@ runtime with a simulated KV; `vite.config.ts` passes the Shopify CLI's
 credentials in as Worker vars (dev only, never into the build).
 After editing `wrangler.jsonc`, run `npm run cf-typegen` to refresh `worker-configuration.d.ts`.
 
-Scopes: `read_products` (to list metafield definitions and preview products).
+Scopes: `read_products` (to list metafield definitions and preview products) and `write_files` (icon uploads). Keep `shopify.app.toml` and `SCOPES` in `wrangler.jsonc` in sync.
 Chart definitions are stored on the app installation, which needs no extra scope.

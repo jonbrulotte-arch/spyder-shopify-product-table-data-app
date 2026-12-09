@@ -3,6 +3,8 @@
 ## Project notes
 
 - Chart definitions are stored as JSON in the app-installation metafield `chart_manager.charts`; the theme block reads it via `app.metafields`.
+- Icons are stored in `chart_manager.icons`; header→icon matching exists in `app/lib/icons.ts` and `snippets/pdc-chart.liquid`. Keep them in sync.
+- Scopes live in both `shopify.app.toml` and `SCOPES` in `wrangler.jsonc`.
 - Parsing and tag-matching rules exist twice: `app/lib/charts.ts` (admin preview) and `extensions/product-data-chart/` Liquid (storefront). Keep them in sync.
 - Run `npm test` and `npm run typecheck` before committing.
 - Hosted on Cloudflare Workers (`wrangler.jsonc`, `workers/app.ts`). Sessions are in Workers KV (`SESSIONS` binding); config is read from `cloudflare:workers` `env`, not `process.env`. No Node-only APIs in server code.

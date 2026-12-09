@@ -50,12 +50,13 @@
   color: var(--pdc-heading-color, inherit);
 }
 
-/* ---------- Table frame (border + rounded corners) ---------- */
+/* ---------- Table + frame ----------
+   The border and rounded corners are drawn on the cells (not on a wrapper) so
+   the icon row / icon column can sit outside the frame. "Framed" cells are all
+   cells except .pdc__icon-cell. */
 .pdc .pdc__scroll {
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
-  border: 1px solid var(--pdc-border, #d4d4d4);
-  border-radius: var(--pdc-radius, 0);
 }
 
 .pdc .pdc__scroll .pdc__table {
@@ -91,12 +92,76 @@
   white-space: normal;
 }
 
-.pdc .pdc__table tr > :last-child {
-  border-right: 0;
+/* Left edge of the frame: first framed cell in each row. */
+.pdc .pdc__table tr > :first-child:not(.pdc__icon-cell),
+.pdc .pdc__table tr > .pdc__icon-cell + :not(.pdc__icon-cell) {
+  border-left: 1px solid var(--pdc-border, #d4d4d4);
 }
 
-.pdc .pdc__table tbody tr:last-child > * {
-  border-bottom: 0;
+/* Top edge: first row of the table, or the row right under the icon row. */
+.pdc .pdc__table > :first-child > tr:first-child > :not(.pdc__icon-cell),
+.pdc .pdc__table tr.pdc__icon-row + tr > * {
+  border-top: 1px solid var(--pdc-border, #d4d4d4);
+}
+
+/* Rounded corners. */
+.pdc .pdc__table > :first-child > tr:first-child > :first-child:not(.pdc__icon-cell),
+.pdc .pdc__table > :first-child > tr:first-child > .pdc__icon-cell + :not(.pdc__icon-cell),
+.pdc .pdc__table tr.pdc__icon-row + tr > :first-child {
+  border-top-left-radius: var(--pdc-radius, 0);
+}
+.pdc .pdc__table > :first-child > tr:first-child > :last-child:not(.pdc__icon-cell),
+.pdc .pdc__table tr.pdc__icon-row + tr > :last-child {
+  border-top-right-radius: var(--pdc-radius, 0);
+}
+.pdc .pdc__table > :last-child > tr:last-child > :first-child:not(.pdc__icon-cell),
+.pdc .pdc__table > :last-child > tr:last-child > .pdc__icon-cell + * {
+  border-bottom-left-radius: var(--pdc-radius, 0);
+}
+.pdc .pdc__table > :last-child > tr:last-child > :last-child {
+  border-bottom-right-radius: var(--pdc-radius, 0);
+}
+
+/* ---------- Icons ---------- */
+.pdc .pdc__table tr > .pdc__icon-cell {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+}
+
+/* Horizontal: icon row above the headers, each icon centered over its column. */
+.pdc .pdc__table tr.pdc__icon-row > .pdc__icon-cell {
+  text-align: center;
+  vertical-align: bottom;
+  padding: 0 0.25em var(--pdc-icon-gap, 8px);
+}
+
+/* Vertical / stacked: icon column to the left of the headers. */
+.pdc .pdc__table--vertical tr > .pdc__icon-cell {
+  width: 1%;
+  text-align: center;
+  vertical-align: middle;
+  padding: 2px var(--pdc-icon-gap, 8px) 2px 0;
+}
+
+.pdc .pdc__table .pdc__icon {
+  display: inline-block;
+  width: var(--pdc-icon-size, 40px);
+  height: var(--pdc-icon-size, 40px);
+  max-width: none;
+  object-fit: contain;
+  vertical-align: bottom;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.pdc .pdc__table--vertical .pdc__icon {
+  width: calc(var(--pdc-icon-size, 40px) * 0.75);
+  height: calc(var(--pdc-icon-size, 40px) * 0.75);
+  vertical-align: middle;
 }
 
 .pdc--align-left .pdc__table th,

@@ -1,7 +1,8 @@
 {%- comment -%}
   Renders one chart.
   Params: chart (config object), entries (array of "HEADER<delim>VALUE" strings),
-          settings (block settings), index (1-based, for unique ids)
+          settings (block settings), index (1-based, for unique ids),
+          icons (array of icon objects from chart_manager.icons, or nil to hide icons)
 
   Each entry is split on the FIRST occurrence of chart.delimiter:
   text before it = header, text after it = value.
@@ -19,6 +20,10 @@
   assign header_cells = ''
   assign value_cells = ''
   assign stacked_rows = ''
+  assign icon_cells = ''
+  assign has_icons = false
+  assign empty_icon_cell = '<td class="pdc__icon-cell" aria-hidden="true"></td>'
+  assign icon_px = settings.icon_size | default: 40
 
   for entry in entries
     assign e = entry | strip
@@ -44,6 +49,34 @@
     endcase
     assign header = header | escape
 
+    # ---- icon lookup: trimmed, case-insensitive match against each icon's header values ----
+    # (mirrors findIcon() in app/lib/icons.ts)
+    assign icon_url = ''
+    if icons
+      assign header_key = raw_header | strip | downcase
+      for icon in icons
+        for icon_header in icon.headers
+          assign icon_key = icon_header | strip | downcase
+          if icon_key == header_key and icon.url != blank
+            assign icon_url = icon.url
+            break
+          endif
+        endfor
+        if icon_url != blank
+          break
+        endif
+      endfor
+    endif
+    if icon_url != blank
+      assign has_icons = true
+      assign safe_icon_url = icon_url | escape
+      capture icon_cell
+        echo '<td class="pdc__icon-cell" aria-hidden="true"><img class="pdc__icon" src="' | append: safe_icon_url | append: '" alt="" loading="lazy" width="' | append: icon_px | append: '" height="' | append: icon_px | append: '"></td>'
+      endcapture
+    else
+      assign icon_cell = empty_icon_cell
+    endif
+
     assign value = raw_value | strip | escape
     if value == blank
       assign value = '&mdash;'
@@ -51,6 +84,10 @@
       assign value = value | append: suffix
     endif
 
+    capture icon_cells
+      echo icon_cells
+      echo icon_cell
+    endcapture
     capture header_cells
       echo header_cells
       echo '<th scope="col" class="' | append: header_class | append: '">' | append: header | append: '</th>'
@@ -61,13 +98,18 @@
     endcapture
     capture stacked_rows
       echo stacked_rows
-      echo '<tr><th scope="row" class="' | append: header_class | append: '">' | append: header | append: '</th><td class="pdc__value">' | append: value | append: '</td></tr>'
+      echo '<tr>' | append: icon_cell | append: '<th scope="row" class="' | append: header_class | append: '">' | append: header | append: '</th><td class="pdc__value">' | append: value | append: '</td></tr>'
     endcapture
   endfor
+
+  # No icon matched anywhere in this chart: drop the empty icon column entirely.
+  unless has_icons
+    assign stacked_rows = stacked_rows | remove: empty_icon_cell
+  endunless
 -%}
 
 {%- if header_cells != blank -%}
-  <div class="pdc__chart pdc__chart--{{ chart.layout | default: 'horizontal' }}" data-chart="{{ chart.handle | escape }}">
+  <div class="pdc__chart pdc__chart--{{ chart.layout | default: 'horizontal' }}{% if has_icons %} pdc__chart--icons{% endif %}" data-chart="{{ chart.handle | escape }}">
     {%- if settings.show_heading and chart.title != blank -%}
       <{{ heading_tag }} class="pdc__title">{{ chart.title | escape }}</{{ heading_tag }}>
     {%- endif -%}
@@ -78,6 +120,7 @@
           {%- if chart.label_heading != blank or chart.value_heading != blank -%}
             <thead>
               <tr>
+                {%- if has_icons -%}{{ empty_icon_cell }}{%- endif -%}
                 <th scope="col" class="pdc__header">{{ chart.label_heading | escape }}</th>
                 <th scope="col" class="pdc__header">{{ chart.value_heading | escape }}</th>
               </tr>
@@ -89,7 +132,10 @@
     {%- else -%}
       <div class="pdc__scroll pdc__desktop">
         <table class="pdc__table pdc__table--horizontal">
-          <thead><tr>{{ header_cells }}</tr></thead>
+          <thead>
+            {%- if has_icons -%}<tr class="pdc__icon-row">{{ icon_cells }}</tr>{%- endif -%}
+            <tr>{{ header_cells }}</tr>
+          </thead>
           <tbody><tr>{{ value_cells }}</tr></tbody>
         </table>
       </div>

@@ -19,6 +19,10 @@
   assign wanted = block.settings.chart_handle | strip | downcase
   assign rendered = 0
   assign chart_count = store.charts.size | default: 0
+  assign icon_list = nil
+  if block.settings.show_icons
+    assign icon_list = app.metafields.chart_manager.icons.value.icons
+  endif
 -%}
 
 {%- capture charts_html -%}
@@ -78,7 +82,7 @@
 
       assign rendered = rendered | plus: 1
     -%}
-    {%- render 'pdc-chart', chart: chart, entries: entries, settings: block.settings, index: rendered -%}
+    {%- render 'pdc-chart', chart: chart, entries: entries, settings: block.settings, index: rendered, icons: icon_list -%}
   {%- endfor -%}
 {%- endcapture -%}
 
@@ -101,6 +105,8 @@
     --pdc-cell-bg: {{ block.settings.cell_bg }};
     --pdc-cell-text: {{ block.settings.cell_text }};
     --pdc-border: {{ block.settings.border_color }};
+    --pdc-icon-size: {{ block.settings.icon_size }}px;
+    --pdc-icon-gap: {{ block.settings.icon_gap }}px;
     --pdc-margin-top: {{ block.settings.margin_top }}px;
     --pdc-margin-bottom: {{ block.settings.margin_bottom }}px;
   "
@@ -297,6 +303,37 @@
       "step": 1,
       "unit": "px",
       "default": 0
+    },
+    {
+      "type": "header",
+      "content": "Icons"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_icons",
+      "label": "Show header icons",
+      "info": "Icons are managed in the Product Data Charts app (Icons page).",
+      "default": true
+    },
+    {
+      "type": "range",
+      "id": "icon_size",
+      "label": "Icon size",
+      "min": 16,
+      "max": 96,
+      "step": 2,
+      "unit": "px",
+      "default": 40
+    },
+    {
+      "type": "range",
+      "id": "icon_gap",
+      "label": "Space between icon and header",
+      "min": 0,
+      "max": 24,
+      "step": 1,
+      "unit": "px",
+      "default": 8
     },
     {
       "type": "header",

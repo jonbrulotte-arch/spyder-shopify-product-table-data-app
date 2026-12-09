@@ -33,6 +33,8 @@ import {
   type ValidationErrors,
 } from "../lib/charts";
 import type { loader as previewLoader } from "./app.preview";
+import { loadIconStore } from "../lib/icons.server";
+import { findIcon, type IconConfig } from "../lib/icons";
 
 const SAMPLE_ENTRIES = [
   "CERAMIC TILE: 175",
@@ -46,9 +48,10 @@ const SAMPLE_ENTRIES = [
 
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const { admin } = await authenticate.admin(request);
-  const [{ store }, definitions] = await Promise.all([
+  const [{ store }, definitions, { store: iconStore }] = await Promise.all([
     loadStore(admin),
     loadProductMetafieldDefinitions(admin),
+    loadIconStore(admin),
   ]);
 
   let chart: ChartConfig;
@@ -59,7 +62,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
     if (!found) throw new Response("Chart not found", { status: 404 });
     chart = found;
   }
-  return { chart, definitions };
+  return { chart, definitions, icons: iconStore.icons };
 };
 
 type ActionResult = { ok: true } | { ok: false; errors: ValidationErrors; message?: string };
@@ -127,6 +130,7 @@ export default function ChartEditorRoute() {
 function ChartEditor({
   chart: initial,
   definitions,
+  icons,
 }: ReturnType<typeof useLoaderData<typeof loader>>) {
   const isNew = !initial.id;
   const shopify = useAppBridge();
@@ -465,7 +469,7 @@ function ChartEditor({
             )
           )}
 
-          {rows.length > 0 && <ChartPreview chart={chart} rows={rows} />}
+          {rows.length > 0 && <ChartPreview chart={chart} rows={rows} icons={icons} />}
         </s-stack>
       </s-section>
 
@@ -492,9 +496,11 @@ function ChartEditor({
 function ChartPreview({
   chart,
   rows,
+  icons,
 }: {
   chart: ChartConfig;
   rows: { header: string; value: string }[];
+  icons: IconConfig[];
 }) {
   const cell: React.CSSProperties = {
     border: "1px solid #c9cccf",
@@ -505,6 +511,11 @@ function ChartPreview({
   const head: React.CSSProperties = { ...cell, background: "#f1f2f4", fontWeight: 600 };
   const hdr = (h: string) => formatHeader(h, chart.header_case);
   const v = (x: string) => (x ? `${x}${chart.value_suffix}` : "—");
+  const iconUrls = rows.map((r) => findIcon(r.header, icons)?.url ?? "");
+  const hasIcons = iconUrls.some(Boolean);
+  const iconCell: React.CSSProperties = { padding: "0 4px 4px", textAlign: "center", verticalAlign: "bottom" };
+  const iconImg = (url: string, size = 28) =>
+    url ? <img src={url} alt="" style={{ width: size, height: size, objectFit: "contain" }} /> : null;
 
   return (
     <div style={{ overflowX: "auto" }}>
@@ -514,6 +525,15 @@ function ChartPreview({
       <table style={{ borderCollapse: "collapse", width: "100%" }}>
         {chart.layout === "horizontal" ? (
           <tbody>
+            {hasIcons && (
+              <tr>
+                {iconUrls.map((url, i) => (
+                  <td key={i} style={iconCell}>
+                    {iconImg(url)}
+                  </td>
+                ))}
+              </tr>
+            )}
             <tr>
               {rows.map((r, i) => (
                 <th key={i} style={head}>
@@ -534,6 +554,7 @@ function ChartPreview({
             {(chart.label_heading || chart.value_heading) && (
               <thead>
                 <tr>
+                  {hasIcons && <td style={iconCell} />}
                   <th style={head}>{chart.label_heading}</th>
                   <th style={head}>{chart.value_heading}</th>
                 </tr>
@@ -542,6 +563,11 @@ function ChartPreview({
             <tbody>
               {rows.map((r, i) => (
                 <tr key={i}>
+                  {hasIcons && (
+                    <td style={{ ...iconCell, verticalAlign: "middle", padding: "2px 6px 2px 0" }}>
+                      {iconImg(iconUrls[i], 22)}
+                    </td>
+                  )}
                   <th style={{ ...head, textAlign: "left" }}>{hdr(r.header)}</th>
                   <td style={cell}>{v(r.value)}</td>
                 </tr>

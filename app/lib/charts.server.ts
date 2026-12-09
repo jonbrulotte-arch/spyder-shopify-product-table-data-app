@@ -13,9 +13,9 @@ import {
  * storefront never has to call the app server.
  */
 
-type Admin = AdminApiContext;
+export type Admin = AdminApiContext;
 
-async function gql<T>(
+export async function gql<T>(
   admin: Admin,
   query: string,
   variables?: Record<string, unknown>,
@@ -28,9 +28,11 @@ async function gql<T>(
   return json.data;
 }
 
-export async function loadStore(
+/** Reads a JSON metafield (namespace chart_manager) from the app installation. */
+export async function loadAppJson(
   admin: Admin,
-): Promise<{ store: ChartStore; installationId: string }> {
+  key: string,
+): Promise<{ value: string | null; installationId: string }> {
   const data = await gql<{
     currentAppInstallation: {
       id: string;
@@ -39,31 +41,33 @@ export async function loadStore(
   }>(
     admin,
     `#graphql
-    query ChartStore($namespace: String!, $key: String!) {
+    query AppJsonMetafield($namespace: String!, $key: String!) {
       currentAppInstallation {
         id
         metafield(namespace: $namespace, key: $key) { value }
       }
     }`,
-    { namespace: CHART_NAMESPACE, key: CHART_KEY },
+    { namespace: CHART_NAMESPACE, key },
   );
   return {
-    store: parseStore(data.currentAppInstallation.metafield?.value),
+    value: data.currentAppInstallation.metafield?.value ?? null,
     installationId: data.currentAppInstallation.id,
   };
 }
 
-export async function saveStore(
+/** Writes a JSON metafield (namespace chart_manager) on the app installation. */
+export async function saveAppJson(
   admin: Admin,
   installationId: string,
-  store: ChartStore,
+  key: string,
+  value: unknown,
 ): Promise<void> {
   const data = await gql<{
     metafieldsSet: { userErrors: { field: string[]; message: string }[] };
   }>(
     admin,
     `#graphql
-    mutation SaveChartStore($metafields: [MetafieldsSetInput!]!) {
+    mutation SaveAppJsonMetafield($metafields: [MetafieldsSetInput!]!) {
       metafieldsSet(metafields: $metafields) {
         userErrors { field message }
       }
@@ -73,9 +77,9 @@ export async function saveStore(
         {
           ownerId: installationId,
           namespace: CHART_NAMESPACE,
-          key: CHART_KEY,
+          key,
           type: "json",
-          value: JSON.stringify(store),
+          value: JSON.stringify(value),
         },
       ],
     },
@@ -84,6 +88,21 @@ export async function saveStore(
   if (errs.length) {
     throw new Error(errs.map((e) => e.message).join("; "));
   }
+}
+
+export async function loadStore(
+  admin: Admin,
+): Promise<{ store: ChartStore; installationId: string }> {
+  const { value, installationId } = await loadAppJson(admin, CHART_KEY);
+  return { store: parseStore(value), installationId };
+}
+
+export async function saveStore(
+  admin: Admin,
+  installationId: string,
+  store: ChartStore,
+): Promise<void> {
+  await saveAppJson(admin, installationId, CHART_KEY, store);
 }
 
 export interface ProductMetafieldDefinition {
