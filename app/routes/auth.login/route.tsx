@@ -4,6 +4,7 @@ import { Form, useActionData, useLoaderData } from "react-router";
 
 import { login } from "../../shopify.server";
 import { loginErrorMessage } from "./error.server";
+import { POLARIS_URL } from "../../lib/polaris";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const errors = loginErrorMessage(await login(request));
@@ -27,7 +28,7 @@ export default function Auth() {
 
   return (
     <>
-      <script src="https://cdn.shopify.com/shopifycloud/polaris.js" />
+      <script src={POLARIS_URL} />
       <s-page>
         <Form method="post">
         <s-section heading="Log in">

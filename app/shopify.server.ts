@@ -6,6 +6,7 @@ import {
   shopifyApp,
 } from "@shopify/shopify-app-react-router/server";
 import { KVSessionStorage } from "@shopify/shopify-app-session-storage-kv";
+import { POLARIS_URL } from "./lib/polaris";
 
 // On Cloudflare Workers, config comes from wrangler.jsonc vars + secrets
 // (and, in local dev, from the Shopify CLI via vite.config.ts).
@@ -20,6 +21,7 @@ const shopify = shopifyApp({
   authPathPrefix: "/auth",
   sessionStorage: new KVSessionStorage(env.SESSIONS),
   distribution: AppDistribution.AppStore,
+  polarisUrl: POLARIS_URL,
   future: {
     expiringOfflineAccessTokens: true,
   },
